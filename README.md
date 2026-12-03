@@ -1,59 +1,139 @@
 # Quire
 
-A notebook where Claude is a cell. Local, single user.
+**A notebook where Claude is a cell.** Quire is a local, single-user, Jupyter-compatible notebook with
+Claude built in: ask Claude in a cell or in the side panel, and it reads your cells, outputs and live
+kernel variables, then answers, edits or runs code with your permission.
 
-- Jupyter-compatible: real kernels, `.ipynb` files.
-- Claude works inside the notebook: inline agent cells and a side panel share one chat.
-- Claude sees the notebook through an explicit, inspectable context packet (cells, outputs, live variables).
-- Claude runs through your local `claude` CLI and its login. No API key.
+- **Jupyter-compatible.** Real Jupyter kernels, plain `.ipynb` files. Open any notebook you already have.
+- **Claude in the notebook.** Inline "Ask Claude" cells and a side panel share one conversation.
+- **Inspectable context.** Claude sees the notebook through an explicit context packet (cells, outputs,
+  variables) that you can open and read.
+- **No API key.** Claude runs through your local `claude` CLI and its login.
+- **Local only.** Serves on `127.0.0.1` behind a one-time login link.
 
-## Layout
+## Requirements
 
-- `server/` Python: Starlette + `jupyter_client` + `claude-agent-sdk`.
-- `web/` React + TypeScript + Vite, CodeMirror 6, plain CSS tokens.
-- `spikes/` three de-risking scripts (Agent SDK, toolchain, kernel protocol).
+| Tool | Version | Why |
+|---|---|---|
+| [uv](https://docs.astral.sh/uv/) | recent | Python env + deps (Python ≥ 3.13) |
+| Node.js | ≥ 22 | builds the web app |
+| [Claude Code](https://docs.claude.com/en/docs/claude-code) (`claude`) | signed in | runs Claude (`claude`, then `/login`, or workload identity federation) |
 
-- `examples/demo.ipynb` a small notebook to try it on.
+Quire uses whatever `claude -p` uses on that machine, and no API key.
 
-## Run
+## Quick start
 
 ```bash
-cd web && npm install && npm run build
-cd ../server && uv sync && uv run quire ../examples/demo.ipynb
+git clone https://github.com/jwuthri-cloud/QuireAi.git && cd QuireAi
+(cd web && npm install && npm run build)
+cd server && uv sync && uv run quire ../examples/demo.ipynb
 ```
 
-`quire [folder or notebook]` serves that folder on `127.0.0.1:8765` and prints a one-time login link.
-The kernel uses the nearest `.venv` above the notebook (it needs `ipykernel`), else Quire's own Python.
-Claude needs the `claude` command, signed in (`claude`, then `/login`) or set up with workload identity
-federation. Quire uses whatever `claude -p` uses on that machine, and no API key.
+Quire prints a login link and opens it in your browser:
 
-To use Quire on another machine, start it there with `--no-browser --port N`, forward the same port
-(`ssh -N -L N:127.0.0.1:N host`) and open the printed link. The port must be the same on both sides.
+```
+Quire is serving .../QuireAi/examples
 
-Keys: `Shift+Enter` run, `Enter` edit, `Esc` command mode, `a`/`b` insert, `c` ask Claude here,
-`o` collapse or expand a question for Claude, `Cmd+K` ask in the panel, `Cmd+Shift+P` all commands.
+  http://127.0.0.1:8765/api/login?token=...&path=demo.ipynb
+```
 
-In a prompt, `@3` means cell 3, `@above` every cell above the asking one (in the panel: every cell) and
-`$name` a kernel variable. Claude gets these in full, cut to the context budget. Permission modes: **Read** (Claude only
-reads), **Ask** (edits arrive as proposals you keep or undo; runs ask first), **Auto** (no questions).
+`quire [folder or notebook]` serves that folder. Options:
 
-The panel's message box holds the mode (`Shift+Tab` switches it) and the model (the default of your Claude
-Code, or Fable, Opus, Sonnet, Haiku; the conversation stays when you change it).
+| Flag | Default | Meaning |
+|---|---|---|
+| `--port` | `8765` | port to serve on |
+| `--model` | your Claude Code default | Claude model to use |
+| `--no-browser` | off | print the link, don't open it |
+| `--dev` | off | serve the API only, for the Vite dev server |
 
-Images (PNG, JPEG, GIF, WebP) and text files go with a panel message: the paperclip, a paste, or a drop on
-the box. At most 5 files, 5 MB each, 10 MB together; a long text file is cut. Quire does not keep the files.
+**Kernel:** Quire uses the nearest `.venv` above the notebook (it needs `ipykernel`), otherwise its own
+Python.
 
-A notebook can have many chats with Claude. The panel's header names the open one; its menu lists the
-earlier ones and opens them again, with their timeline and Claude's memory of them. The pencil button or
-`/clear` starts a new chat. Chats are kept in `~/.quire/sessions/`, never in the notebook.
+### On another machine
+
+Start Quire there with `--no-browser --port N`, forward the same port, and open the printed link locally.
+The port must be the same on both sides.
+
+```bash
+ssh -N -L N:127.0.0.1:N host
+```
+
+## Using it
+
+### Keys
+
+| Key | Action |
+|---|---|
+| `Shift+Enter` | run cell |
+| `Enter` / `Esc` | edit mode / command mode |
+| `a` / `b` | insert cell above / below |
+| `c` | ask Claude here (new agent cell) |
+| `o` | collapse or expand a question for Claude |
+| `Cmd+K` | ask in the panel |
+| `Cmd+Shift+P` | all commands |
+| `Shift+Tab` (in panel) | switch permission mode |
+
+### Prompts
+
+- `@3` — cell 3. `@above` — every cell above the asking one (in the panel: every cell).
+- `$name` — a kernel variable.
+
+Referenced cells and variables are sent in full, cut to the context budget.
+
+### Permission modes
+
+| Mode | Claude can |
+|---|---|
+| **Read** | only read |
+| **Ask** | propose edits you keep or undo; asks before running code |
+| **Auto** | edit and run without asking |
+
+The panel's message box holds the mode and the model (your Claude Code default, or Fable, Opus, Sonnet,
+Haiku). Changing the model keeps the conversation.
+
+### Attachments
+
+Images (PNG, JPEG, GIF, WebP) and text files can go with a panel message: paperclip, paste, or drop.
+At most 5 files, 5 MB each, 10 MB total; long text files are cut. Quire does not keep the files.
+
+### Chats
+
+A notebook can have many chats. The panel header names the open one; its menu reopens earlier ones with
+their timeline and Claude's memory. The pencil button or `/clear` starts a new chat. Chats live in
+`~/.quire/sessions/`, never in the notebook.
+
+## Project layout
+
+```
+server/     Python: Starlette + jupyter_client + claude-agent-sdk
+  src/quire/
+    agent/    Claude session, tools, prompt, attachments
+    context/  context packet: cells, variables, token budget
+    doc/      notebook model, .ipynb I/O, checkpoints
+    kernel/   kernel lifecycle and execution
+web/        React + TypeScript + Vite, CodeMirror 6, plain CSS tokens
+examples/   demo.ipynb, a small notebook to try
+spikes/     de-risking scripts (Agent SDK, kernel protocol)
+```
 
 ## Develop
 
 ```bash
+# server
 cd server && uv sync && uv run pytest          # add `-m live` for one real turn through `claude`
+ruff check server                              # from the repo root
+
+# web
 cd web && npm install && npm test && npm run typecheck
-ruff check server        # Homebrew ruff
-uv run quire ../examples --dev                 # API only; then `npm run dev` in web/ (Vite on :5173)
+
+# hot reload: API on :8765, Vite on :5173
+cd server && uv run quire ../examples --dev
+cd web && npm run dev
 ```
 
-Packages come from the configured registry with a 7-day release cooldown.
+Notes:
+
+- `uv` resolves packages with a 7-day release cooldown (`exclude-newer` in `pyproject.toml`).
+- Lock files (`uv.lock`, `package-lock.json`) are gitignored on purpose: they name the package index of
+  the machine that made them.
+- A [gitleaks](https://github.com/gitleaks/gitleaks) pre-commit hook is configured: `pre-commit install`.
