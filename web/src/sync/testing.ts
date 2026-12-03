@@ -1,0 +1,68 @@
+/** Builders shared by the sync tests. */
+
+import type { AgentState, Cell, Runtime, Snapshot, Turn } from "../protocol/types";
+
+export function makeCell(id: string, extra: Partial<Cell> = {}): Cell {
+  return {
+    id,
+    kind: "code",
+    source: "",
+    outputs: [],
+    execution_count: null,
+    metadata: {},
+    attachments: null,
+    rev: 0,
+    out_rev: 0,
+    ...extra,
+  };
+}
+
+export const RUNTIME: Runtime = {
+  kernel: { state: "off", python: null, label: null, source: null, error: null },
+  variables: [],
+  running: null,
+  queued: [],
+  stale: [],
+  dirty: false,
+  external_change: false,
+};
+
+export const AGENT: AgentState = {
+  available: true,
+  reason: null,
+  mode: "ask",
+  model: null,
+  model_choice: null,
+  login: null,
+  busy: false,
+  context_used: null,
+  context_max: null,
+  session_turns: 0,
+  chat: null,
+  chats: [],
+};
+
+export function makeTurn(id: string, extra: Partial<Turn> = {}): Turn {
+  return {
+    id,
+    cell: null,
+    prompt: "why?",
+    attachments: [],
+    status: "running",
+    answer: "",
+    thinking: "",
+    tools: [],
+    permission: null,
+    error: null,
+    checkpoint: { cells: [], kernel: { ran: [], scratch: 0, new: [], rebound: [] } },
+    usage: null,
+    context_tokens: null,
+    started_at: 0,
+    seconds: null,
+    ...extra,
+  };
+}
+
+export function makeSnapshot(cells: Cell[], extra: Partial<Snapshot> = {}): Snapshot {
+  return { t: "snapshot", conn: "me", rev: 0, path: "nb.ipynb", cells, runtime: RUNTIME, agent: AGENT, turns: [], ...extra };
+}

@@ -1,0 +1,38 @@
+{
+ "code": "def f():\n    return 1 / 0\nf()",
+ "iopub": [
+  {
+   "msg_type": "status",
+   "content": {
+    "execution_state": "busy"
+   }
+  },
+  {
+   "msg_type": "execute_input",
+   "content": {
+    "code": "def f():\n    return 1 / 0\nf()",
+    "execution_count": 6
+   }
+  },
+  {
+   "msg_type": "error",
+   "content": {
+    "traceback": [
+     "\u001b[31m---------------------------------------------------------------------------\u001b[39m",
+     "\u001b[31mZeroDivisionError\u001b[39m                         Traceback (most recent call last)",
+     "\u001b[36mCell\u001b[39m\u001b[36m \u001b[39m\u001b[32mIn[6]\u001b[39m\u001b[32m, line 3\u001b[39m\n\u001b[32m      1\u001b[39m \u001b[38;5;28;01mdef\u001b[39;00m f():\n\u001b[32m      2\u001b[39m     \u001b[38;5;28;01mreturn\u001b[39;00m \u001b[32m1\u001b[39m / \u001b[32m0\u001b[39m\n\u001b[32m----> \u001b[39m\u001b[32m3\u001b[39m f()\n",
+     "\u001b[36mCell\u001b[39m\u001b[36m \u001b[39m\u001b[32mIn[6]\u001b[39m\u001b[32m, line 2\u001b[39m, in \u001b[36mf\u001b[39m\u001b[34m()\u001b[39m\n\u001b[32m      1\u001b[39m \u001b[38;5;28;01mdef\u001b[39;00m f():\n\u001b[32m----> \u001b[39m\u001b[32m2\u001b[39m     \u001b[38;5;28;01mreturn\u001b[39;00m \u001b[32m1\u001b[39m / \u001b[32m0\u001b[39m\n",
+     "\u001b[31mZeroDivisionError\u001b[39m: division by zero"
+    ],
+    "ename": "ZeroDivisionError",
+    "evalue": "division by zero"
+   }
+  },
+  {
+   "msg_type": "status",
+   "content": {
+    "execution_state": "idle"
+   }
+  }
+ ]
+}

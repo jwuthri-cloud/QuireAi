@@ -1,0 +1,601 @@
+/* agent.css — agent cells, tool trace, approvals, Keep/Undo, side panel, context inspector. */
+
+/* ---------- agent cell ---------- */
+.cell--agent::before {
+  background: var(--accent-line);
+}
+.cell--agent.is-selected::before {
+  background: var(--accent);
+}
+.cell--agent .cell-gutter {
+  color: var(--accent);
+  font-size: 14px;
+  padding-top: 9px;
+}
+
+.ask {
+  padding: 6px 14px 2px;
+  font-size: 17px;
+  line-height: 1.45;
+  font-weight: var(--w-med);
+  letter-spacing: -0.005em;
+  color: var(--ink-1);
+}
+.mention {
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-family: var(--font-mono);
+  font-size: 0.82em;
+  font-weight: var(--w-reg);
+}
+
+.turn-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 14px 8px;
+  font-size: var(--t-xs);
+  color: var(--ink-3);
+}
+.ctx-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: var(--r-full);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  color: var(--ink-2);
+  transition: background var(--m-1);
+}
+.ctx-chip:hover {
+  background: var(--surface-2);
+}
+.ctx-chip .bar {
+  width: 34px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.ctx-chip .bar i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
+/* ---------- tool trace ---------- */
+.trace {
+  list-style: none;
+  margin: 0 0 6px;
+  padding: 0 14px;
+}
+.tool {
+  display: grid;
+  grid-template-columns: 14px auto minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 8px;
+  padding: 3px 0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ink-3);
+}
+.tool::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  margin-left: 3px;
+  border-radius: 50%;
+  background: var(--ink-4);
+  align-self: center;
+}
+.tool.is-done::before {
+  background: var(--live);
+}
+.tool.is-run::before {
+  background: var(--accent);
+  animation: pulse 1.1s ease-in-out infinite;
+}
+.tool.is-wait::before {
+  background: var(--warn);
+}
+.tool .name {
+  color: var(--ink-1);
+}
+.tool .arg {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tool .meta {
+  font-family: var(--font-ui);
+  font-size: var(--t-xs);
+  color: var(--ink-3);
+}
+.tool .cut {
+  color: var(--warn);
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.answer {
+  padding-top: 2px;
+}
+.caret {
+  display: inline-block;
+  width: 7px;
+  height: 1.05em;
+  margin-left: 2px;
+  vertical-align: text-bottom;
+  background: var(--accent);
+  animation: pulse 1s steps(2, start) infinite;
+}
+
+/* ---------- approval ---------- */
+.approval {
+  margin: 6px 14px 8px;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  background: var(--warn-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--warn) 30%, transparent);
+}
+.approval .what {
+  font-size: var(--t-md);
+  color: var(--ink-1);
+}
+.approval .what code {
+  font-size: 12px;
+}
+.approval .why {
+  margin-top: 2px;
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+}
+.approval .row {
+  display: flex;
+  gap: 6px;
+  margin-top: 9px;
+}
+
+/* ---------- turn footer: kernel effects + Keep / Undo ---------- */
+.turn-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 14px 2px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  font-size: var(--t-sm);
+  color: var(--ink-3);
+}
+.turn-foot .effects {
+  flex: 1;
+  min-width: 0;
+}
+.turn-foot .effects b {
+  font-weight: var(--w-med);
+  color: var(--ink-2);
+}
+.turn-foot code {
+  font-size: 11.5px;
+  color: var(--ink-2);
+}
+
+/* ---------- a cell Claude wrote, not yet kept ---------- */
+.cell.is-proposed::before {
+  background: var(--accent);
+}
+/* a new cell is tinted; an edited cell keeps its ground and tints only the changed lines */
+.cell.is-proposed.is-new .code {
+  background: var(--accent-soft);
+}
+.byline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px 6px;
+  font-size: var(--t-xs);
+  color: var(--accent-ink);
+}
+.byline .grow {
+  flex: 1;
+}
+
+/* ===================== side panel ===================== */
+.panel {
+  display: grid;
+  /* minmax(0, ...): the column is the panel's width, never the width of its longest unbroken line */
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg-2);
+  border-left: 1px solid var(--line);
+}
+.panel-head {
+  position: relative; /* the chat menu hangs from it */
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 46px;
+  padding: 0 12px 0 16px;
+  border-bottom: 1px solid var(--line);
+}
+.panel-head .title {
+  font-family: var(--font-display);
+  font-size: 21px;
+  line-height: 1;
+}
+.panel-head .spark {
+  color: var(--accent);
+  font-size: 14px;
+}
+.panel-head .pill--warn {
+  color: var(--warn);
+}
+.panel-head .icon-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* the chats of this notebook */
+.chat-menu-anchor {
+  flex: 1;
+  min-width: 0;
+}
+.chat-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  height: 26px;
+  padding: 0 6px 0 8px;
+  border-radius: var(--r-md);
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+}
+.chat-pick:hover,
+.chat-pick[aria-expanded="true"] {
+  background: var(--surface-2);
+  color: var(--ink-1);
+}
+.chat-pick .name,
+.chat-row .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-pick svg,
+.chat-new svg {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  stroke-width: 1.6;
+}
+.chat-menu {
+  top: 42px;
+  left: 12px;
+  right: 12px;
+  max-height: min(440px, 60vh);
+  overflow-y: auto;
+}
+.chat-menu button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.chat-new {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.chat-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1px;
+}
+.chat-row[aria-current="true"] {
+  background: var(--surface-2);
+  color: var(--ink-1);
+}
+.chat-row .meta,
+.chat-note {
+  font-size: var(--t-xs);
+  color: var(--ink-3);
+}
+.chat-note {
+  margin: 0;
+  padding: 6px 9px;
+}
+.chat-note--session {
+  margin-top: 4px;
+  border-top: 1px solid var(--line);
+}
+
+.timeline {
+  overflow-y: auto;
+  padding: 14px 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.timeline > * {
+  flex: none;
+}
+.turn-link {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: baseline;
+  padding: 8px 10px;
+  border-radius: var(--r-md);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+  text-align: left;
+  width: 100%;
+  transition: background var(--m-1);
+}
+.turn-link:hover {
+  background: var(--surface-1);
+}
+.turn-link .where {
+  font-family: var(--font-mono);
+  font-size: var(--t-xs);
+  color: var(--accent-ink);
+}
+.turn-link .q {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.turn-link .n {
+  font-size: var(--t-xs);
+  color: var(--ink-3);
+}
+
+.msg-user {
+  align-self: flex-end;
+  max-width: 88%;
+  padding: 8px 12px;
+  border-radius: 14px 14px 4px 14px;
+  background: var(--surface-2);
+  font-size: var(--t-lg);
+  line-height: 1.5;
+}
+.msg-claude {
+  font-size: var(--t-lg);
+  line-height: 1.58;
+  color: var(--ink-1);
+}
+.msg-claude p {
+  margin: 0 0 8px;
+}
+.msg-claude .trace {
+  padding: 0;
+}
+.msg-claude .approval {
+  margin: 6px 0;
+}
+.msg-claude code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--surface-2);
+  font-size: 0.86em;
+}
+
+/* ---------- context inspector ---------- */
+.inspector {
+  border-radius: var(--r-lg);
+  background: var(--raise);
+  box-shadow: var(--raise-shadow);
+  overflow: hidden;
+}
+.inspector summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  font-size: var(--t-sm);
+  font-weight: var(--w-med);
+  color: var(--ink-1);
+  cursor: pointer;
+  list-style: none;
+}
+.inspector summary::-webkit-details-marker {
+  display: none;
+}
+.inspector summary .grow {
+  flex: 1;
+}
+.inspector summary .tot {
+  font-family: var(--font-mono);
+  font-size: var(--t-xs);
+  font-weight: var(--w-reg);
+  color: var(--ink-3);
+}
+.inspector .rows {
+  padding: 2px 12px 10px;
+}
+.ctx-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 56px 44px;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 0;
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+}
+.ctx-row .what small {
+  display: block;
+  font-size: var(--t-xs);
+  color: var(--ink-3);
+}
+.ctx-row .meter {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.ctx-row .meter i {
+  display: block;
+  height: 100%;
+  background: var(--ink-3);
+}
+.ctx-row.is-delta .meter i {
+  background: var(--accent);
+}
+.ctx-row .tok {
+  font-family: var(--font-mono);
+  font-size: var(--t-xs);
+  text-align: right;
+  color: var(--ink-2);
+}
+.inspector .exact {
+  padding: 9px 12px;
+  border-top: 1px solid var(--line);
+  font-size: var(--t-xs);
+  line-height: 17px;
+  color: var(--ink-3);
+}
+.inspector .exact b {
+  font-family: var(--font-mono);
+  font-weight: var(--w-reg);
+  color: var(--ink-2);
+}
+
+/* ---------- composer ---------- */
+.composer {
+  margin: 0 12px 12px;
+  padding: 10px 10px 8px 12px;
+  border-radius: var(--r-lg);
+  background: var(--raise);
+  box-shadow: var(--raise-shadow);
+}
+.composer .field {
+  min-height: 42px;
+  font-size: var(--t-lg);
+  line-height: 1.5;
+  color: var(--ink-3);
+}
+.composer .bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+.composer .grow {
+  flex: 1;
+}
+/* attached files: in the message box, and under a sent message */
+.files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0 2px;
+}
+.file-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  height: 28px;
+  padding: 0 8px 0 5px;
+  border-radius: var(--r-sm);
+  background: var(--surface-1);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+}
+.file-chip img {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  object-fit: cover;
+}
+.file-chip svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-left: 2px;
+  stroke-width: 1.6;
+}
+.file-chip .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.file-chip .size {
+  flex: none;
+  color: var(--ink-3);
+}
+.file-chip button {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  margin-right: -4px;
+  color: var(--ink-3);
+}
+.file-chip button:hover {
+  color: var(--ink-1);
+}
+
+.model-pick {
+  height: 26px;
+  max-width: 132px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--t-sm);
+  cursor: pointer;
+}
+.model-pick:hover:not(:disabled) {
+  background: var(--surface-2);
+  color: var(--ink-1);
+}
+.model-pick:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.send {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.send svg {
+  width: 14px;
+  height: 14px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ---------- inline diff inside a code cell (agent edits, before Keep) ---------- */
+.code .ln {
+  display: block;
+  margin: 0 -14px;
+  padding: 0 14px;
+}
+.code .ln-del {
+  background: var(--diff-del);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in oklab, var(--bad) 60%, transparent);
+}
+.code .ln-add {
+  background: var(--diff-add);
+}

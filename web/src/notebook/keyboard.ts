@@ -1,0 +1,53 @@
+/** Keyboard map. Pure: a key goes in, a command id comes out. */
+
+export interface KeyInput {
+  key: string;
+  shift: boolean;
+  /** Cmd on macOS, Ctrl elsewhere. */
+  mod: boolean;
+  alt: boolean;
+}
+
+export interface KeyResult {
+  command: string | null;
+  /** First key of a two-key chord ("d", "i", "0") that waits for its second press. */
+  pending: string | null;
+}
+
+/** Shortcuts that work everywhere, also while typing. */
+export function globalKey(input: KeyInput): string | null {
+  if (!input.mod || input.alt) return null;
+  const key = input.key.toLowerCase();
+  if (key === "s" && !input.shift) return "notebook.save";
+  if (key === "k" && !input.shift) return "claude.focus";
+  if (key === "p" && input.shift) return "view.palette";
+  return null;
+}
+
+const CHORDS: Record<string, string> = { d: "cell.delete", i: "kernel.interrupt", "0": "kernel.restart" };
+
+const SINGLE: Record<string, string> = {
+  j: "select.next",
+  ArrowDown: "select.next",
+  k: "select.prev",
+  ArrowUp: "select.prev",
+  Enter: "cell.edit",
+  a: "cell.insert-above",
+  b: "cell.insert-below",
+  c: "cell.ask-below",
+  m: "cell.to-markdown",
+  y: "cell.to-code",
+  o: "cell.collapse",
+};
+
+/** Command mode (no editor has the focus). `pending` is the chord key pressed just before, if any. */
+export function commandKey(input: KeyInput, pending: string | null): KeyResult {
+  if (input.alt) return { command: null, pending: null };
+  if (input.key === "Enter" && input.shift) return { command: "cell.run-advance", pending: null };
+  if (input.key === "Enter" && input.mod) return { command: "cell.run", pending: null };
+  if (input.mod || input.shift) return { command: null, pending: null };
+  if (input.key in CHORDS) {
+    return pending === input.key ? { command: CHORDS[input.key]!, pending: null } : { command: null, pending: input.key };
+  }
+  return { command: SINGLE[input.key] ?? null, pending: null };
+}

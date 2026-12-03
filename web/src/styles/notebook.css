@@ -1,0 +1,376 @@
+/* notebook.css — app frame, top bar, cells, code, outputs, prose. */
+
+.app {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--panel-w);
+  grid-template-rows: var(--top-h) minmax(0, 1fr);
+  height: 100vh;
+}
+
+/* ---------- top bar ---------- */
+.topbar {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  padding: 0 var(--s4) 0 var(--s5);
+  border-bottom: 1px solid var(--line);
+  z-index: var(--z-top);
+}
+.wordmark {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-size: 22px;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  color: var(--ink-1);
+  padding-right: var(--s3);
+  margin-right: var(--s1);
+  border-right: 1px solid var(--line);
+}
+.crumbs {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  font-size: var(--t-md);
+  color: var(--ink-3);
+}
+.crumbs .file {
+  color: var(--ink-1);
+  font-weight: var(--w-med);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.crumbs .saved {
+  font-size: var(--t-xs);
+  color: var(--ink-3);
+  margin-left: 6px;
+}
+.topbar .spacer {
+  flex: 1;
+}
+
+/* ---------- sheet (scrolling notebook column) ---------- */
+.sheet {
+  overflow-y: auto;
+  scroll-padding: var(--s12);
+}
+.nb {
+  max-width: calc(var(--col-w) + var(--gutter-w) + 44px);
+  margin: 0 auto;
+  padding: var(--s12) var(--s5) 120px 0;
+}
+
+/* ---------- cell ---------- */
+.cell {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--gutter-w) minmax(0, 1fr) 44px;
+  padding: 6px 0;
+}
+/* focus rail: the only chrome a cell has */
+.cell::before {
+  content: "";
+  position: absolute;
+  left: calc(var(--gutter-w) - 13px);
+  top: 6px;
+  bottom: 6px;
+  width: 2px;
+  border-radius: 2px;
+  background: transparent;
+  transition: background var(--m-2);
+}
+.cell:hover::before {
+  background: var(--line-2);
+}
+.cell.is-selected::before {
+  background: var(--ink-2);
+}
+.cell.is-editing::before {
+  background: var(--focus);
+}
+
+.cell-gutter {
+  padding: 13px 22px 0 0;
+  text-align: right;
+  font-family: var(--font-mono);
+  font-size: var(--t-xs);
+  color: var(--ink-4);
+  user-select: none;
+}
+.cell.is-selected .cell-gutter,
+.cell:hover .cell-gutter {
+  color: var(--ink-3);
+}
+.cell-gutter .stale {
+  color: var(--warn);
+}
+
+.cell-body {
+  min-width: 0;
+}
+
+.cell-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding-top: 8px;
+}
+/* Buttons show on hover or selection; a flag that is on (pinned, hidden from Claude) always shows. */
+.cell-actions > * {
+  opacity: 0;
+  transition: opacity var(--m-1);
+}
+.cell:hover .cell-actions > *,
+.cell.is-selected .cell-actions > *,
+.cell-actions > .is-on,
+.cell-actions > .menu-anchor:has([aria-expanded="true"]) {
+  opacity: 1;
+}
+.cell-actions .icon-btn {
+  width: 24px;
+  height: 24px;
+}
+.cell-actions .is-on {
+  color: var(--accent);
+}
+
+/* add-cell seam between cells */
+.seam {
+  position: relative;
+  height: 10px;
+  margin-left: var(--gutter-w);
+  margin-right: 44px;
+}
+.seam .seam-btns {
+  position: absolute;
+  inset: -8px 0 auto 0;
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  opacity: 0;
+  transition: opacity var(--m-1);
+}
+.seam:hover .seam-btns {
+  opacity: 1;
+}
+.seam .btn {
+  height: 22px;
+  background: var(--raise);
+  box-shadow: var(--raise-shadow);
+  font-size: var(--t-xs);
+}
+
+/* ---------- code ---------- */
+.code {
+  margin: 0;
+  padding: 11px 14px;
+  border-radius: var(--r-md);
+  background: var(--surface-1);
+  font-size: var(--t-code);
+  line-height: var(--lh-code);
+  color: var(--ink-1);
+  overflow-x: auto;
+  tab-size: 4;
+  white-space: pre;
+}
+.tok-k {
+  color: var(--syn-keyword);
+}
+.tok-s {
+  color: var(--syn-string);
+}
+.tok-n {
+  color: var(--syn-number);
+}
+.tok-f {
+  color: var(--syn-func);
+}
+.tok-c {
+  color: var(--syn-comment);
+  font-style: italic;
+}
+
+/* ---------- outputs ---------- */
+.out {
+  margin-top: 10px;
+  padding: 0 14px;
+}
+.out + .out {
+  margin-top: 12px;
+}
+.out-stream {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 19px;
+  color: var(--ink-2);
+  white-space: pre-wrap;
+}
+.out-caption {
+  margin-top: 8px;
+  font-size: var(--t-xs);
+  color: var(--ink-3);
+}
+.out-error {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  background: var(--bad-soft);
+  font-size: 12.5px;
+  line-height: 19px;
+  color: var(--ink-1);
+  white-space: pre-wrap;
+}
+.out-error .ename {
+  color: var(--bad);
+  font-weight: var(--w-semi);
+}
+
+/* DataFrame */
+.df {
+  border-collapse: collapse;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 19px;
+  font-variant-numeric: tabular-nums;
+}
+.df th,
+.df td {
+  padding: 5px 18px 5px 0;
+  text-align: right;
+  white-space: nowrap;
+}
+.df thead th {
+  font-family: var(--font-ui);
+  font-size: var(--t-xs);
+  font-weight: var(--w-med);
+  letter-spacing: 0.02em;
+  color: var(--ink-3);
+  border-bottom: 1px solid var(--line-2);
+}
+.df tbody td {
+  border-bottom: 1px solid var(--line);
+  color: var(--ink-1);
+}
+.df tbody tr:last-child td {
+  border-bottom: 0;
+}
+.df .idx {
+  color: var(--ink-4);
+  padding-right: 22px;
+}
+.df .zero {
+  color: var(--accent-ink);
+}
+
+/* plot */
+.plot {
+  display: block;
+  width: 100%;
+  max-width: 660px;
+  height: auto;
+}
+.plot text {
+  font-family: var(--font-ui);
+  font-size: 11px;
+  fill: var(--ink-3);
+}
+.plot .grid {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+.plot .axis {
+  stroke: var(--line-2);
+  stroke-width: 1;
+}
+.plot .s1 {
+  stroke: var(--series-1);
+}
+.plot .s2 {
+  stroke: var(--series-2);
+}
+.plot .line {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.plot .mark {
+  stroke: var(--ink-4);
+  stroke-dasharray: 3 4;
+}
+.plot .l1 {
+  fill: var(--series-1);
+  font-weight: 560;
+}
+.plot .l2 {
+  fill: var(--series-2);
+  font-weight: 560;
+}
+
+/* ---------- prose (markdown cells, agent answers) ---------- */
+.prose {
+  font-size: var(--t-prose);
+  line-height: var(--lh-prose);
+  color: var(--ink-1);
+  padding: 4px 14px;
+  max-width: 70ch;
+}
+.prose h1 {
+  margin: 10px 0 6px;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: var(--d-lg);
+  line-height: 1.08;
+  letter-spacing: -0.01em;
+}
+.prose h2 {
+  margin: 18px 0 4px;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: var(--d-md);
+  line-height: 1.15;
+}
+.prose p {
+  margin: 8px 0;
+}
+.prose .lede {
+  color: var(--ink-2);
+}
+.prose code {
+  white-space: nowrap;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--surface-2);
+  font-size: 0.86em;
+}
+.prose ul {
+  margin: 8px 0;
+  padding-left: 20px;
+}
+.prose li {
+  margin: 3px 0;
+}
+.prose strong {
+  font-weight: var(--w-semi);
+}
+
+/* ---------- keyboard hints ---------- */
+.hints {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 44px 44px 0 var(--gutter-w);
+  padding: 14px 14px 0;
+  border-top: 1px solid var(--line);
+  font-size: var(--t-xs);
+  color: var(--ink-3);
+}
+.hints span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}

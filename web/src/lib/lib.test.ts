@@ -1,0 +1,128 @@
+import { describe, expect, it } from "vitest";
+import { commandKey, globalKey } from "../notebook/keyboard";
+import { asText, pickMime, planHtml } from "../outputs/mime";
+import { diffLines } from "./diff";
+import { type Draft, readAttachment } from "./attachments";
+import { formatBytes, formatSeconds, formatTokens } from "./format";
+import { findMentions, splitMentions } from "./mentions";
+
+const key = (k: string, extra: Partial<{ shift: boolean; mod: boolean; alt: boolean }> = {}) => ({
+  key: k,
+  shift: false,
+  mod: false,
+  alt: false,
+  ...extra,
+});
+
+describe("mentions", () => {
+  it("finds cell and variable mentions, not emails or prices", () => {
+    const found = findMentions("Why is $df flat in @3? mail a@3.io, cost $5, $$x, see @above not @aboveboard");
+    expect(found.map((m) => [m.kind, m.text])).toEqual([
+      ["variable", "$df"],
+      ["cell", "@3"],
+      ["cell", "@above"],
+    ]);
+  });
+
+  it("splits a prompt into text and mentions", () => {
+    const parts = splitMentions("@12 uses $model_v2.");
+    expect(parts.map((part) => (typeof part === "string" ? part : part.text))).toEqual(["@12", " uses ", "$model_v2", "."]);
+  });
+});
+
+describe("diffLines", () => {
+  it("marks changed lines only", () => {
+    const diff = diffLines("def f():\n    return a(400)\n", "def f():\n    return a(total)\n");
+    expect(diff.map((line) => line.kind)).toEqual(["same", "del", "add", "same"]);
+  });
+
+  it("handles pure insertions and deletions", () => {
+    expect(diffLines("a\nc", "a\nb\nc").map((l) => l.kind)).toEqual(["same", "add", "same"]);
+    expect(diffLines("a\nb\nc", "a\nc").map((l) => l.kind)).toEqual(["same", "del", "same"]);
+  });
+});
+
+describe("format", () => {
+  it("shortens token counts and durations", () => {
+    expect([formatTokens(950), formatTokens(3400), formatTokens(21_480), formatTokens(180_000)]).toEqual([
+      "950",
+      "3.4k",
+      "21.5k",
+      "180k",
+    ]);
+    expect([formatSeconds(0.42), formatSeconds(11.2), formatSeconds(75)]).toEqual(["0.4 s", "11 s", "1 min 15 s"]);
+  });
+});
+
+describe("mime", () => {
+  it("picks the richest type the page can show", () => {
+    expect(pickMime({ "text/plain": "<Figure>", "image/png": "AAAA" })).toBe("image/png");
+    expect(pickMime({ "text/plain": "df", "text/html": "<table></table>" })).toBe("text/html");
+    expect(pickMime({ "application/vnd.jupyter.widget-view+json": {} })).toBeNull();
+  });
+
+  it("joins nbformat line lists and refuses non-text", () => {
+    expect(asText(["a\n", "b"])).toBe("a\nb");
+    expect(asText({ a: 1 })).toBeNull();
+  });
+
+  it("frames HTML with scripts or its own style sheet, keeps pandas tables inline", () => {
+    expect(planHtml('<div><style scoped>.dataframe th{}</style><table class="dataframe"></table></div>')).toBe("inline");
+    expect(planHtml("<b>bold</b>")).toBe("inline");
+    expect(planHtml("<div><script>alert(1)</script></div>")).toBe("frame");
+    expect(planHtml("<style>#T_1 td{color:red}</style><table id='T_1'></table>")).toBe("frame");
+  });
+});
+
+describe("keyboard", () => {
+  it("maps single keys in command mode", () => {
+    expect(commandKey(key("j"), null).command).toBe("select.next");
+    expect(commandKey(key("Enter"), null).command).toBe("cell.edit");
+    expect(commandKey(key("Enter", { shift: true }), null).command).toBe("cell.run-advance");
+    expect(commandKey(key("Enter", { mod: true }), null).command).toBe("cell.run");
+    expect(commandKey(key("q"), null)).toEqual({ command: null, pending: null });
+  });
+
+  it("needs the chord key twice", () => {
+    expect(commandKey(key("d"), null)).toEqual({ command: null, pending: "d" });
+    expect(commandKey(key("d"), "d")).toEqual({ command: "cell.delete", pending: null });
+    expect(commandKey(key("i"), "d")).toEqual({ command: null, pending: "i" });
+    expect(commandKey(key("0"), "0").command).toBe("kernel.restart");
+  });
+
+  it("keeps global shortcuts apart", () => {
+    expect(globalKey(key("s", { mod: true }))).toBe("notebook.save");
+    expect(globalKey(key("K", { mod: true }))).toBe("claude.focus");
+    expect(globalKey(key("P", { mod: true, shift: true }))).toBe("view.palette");
+    expect(globalKey(key("s"))).toBeNull();
+  });
+});
+
+describe("attachments", () => {
+  it("reads an image and a text file for sending", async () => {
+    const image = await readAttachment(new File([new Uint8Array([137, 80, 78, 71, 0, 255])], "plot.png", { type: "image/png" }), []);
+    expect(image).toMatchObject({ name: "plot.png", media_type: "image/png", size: 6, data: "iVBORwD/" });
+    const text = await readAttachment(new File(["région,3\n"], "orders.csv", { type: "text/csv" }), []);
+    expect(text).toMatchObject({ name: "orders.csv", size: 10 });
+    expect(atob((text as Draft).data)).toBe("r\u00c3\u00a9gion,3\n"); // the UTF-8 bytes
+  });
+
+  it("says why a file cannot be attached", async () => {
+    const held = (count: number, size: number): Draft[] =>
+      Array.from({ length: count }, (_, id) => ({ id, name: "a", media_type: "image/png", data: "", size }));
+    const small = new File(["x"], "notes.txt");
+    expect(await readAttachment(new File([new Uint8Array([255, 254, 0])], "model.bin"), [])).toContain("model.bin is not an image");
+    expect(await readAttachment(new File([new Uint8Array(5 * 1024 * 1024 + 1)], "big.csv"), [])).toBe("big.csv is larger than 5 MB.");
+    expect(await readAttachment(small, held(5, 1))).toBe("At most 5 files go with one message.");
+    expect(await readAttachment(small, held(2, 5 * 1024 * 1024))).toContain("larger than 10 MB together");
+  });
+
+  it("formats sizes", () => {
+    expect([formatBytes(900), formatBytes(20_480), formatBytes(3 * 1024 * 1024), formatBytes(1_600_000)]).toEqual([
+      "900 B",
+      "20 KB",
+      "3 MB",
+      "1.5 MB",
+    ]);
+  });
+});

@@ -1,0 +1,63 @@
+{
+ "code": "from IPython.display import clear_output\nfor i in range(3):\n    clear_output(wait=True)\n    print(i)",
+ "iopub": [
+  {
+   "msg_type": "status",
+   "content": {
+    "execution_state": "busy"
+   }
+  },
+  {
+   "msg_type": "execute_input",
+   "content": {
+    "code": "from IPython.display import clear_output\nfor i in range(3):\n    clear_output(wait=True)\n    print(i)",
+    "execution_count": 4
+   }
+  },
+  {
+   "msg_type": "clear_output",
+   "content": {
+    "wait": true
+   }
+  },
+  {
+   "msg_type": "stream",
+   "content": {
+    "name": "stdout",
+    "text": "0\n"
+   }
+  },
+  {
+   "msg_type": "clear_output",
+   "content": {
+    "wait": true
+   }
+  },
+  {
+   "msg_type": "stream",
+   "content": {
+    "name": "stdout",
+    "text": "1\n"
+   }
+  },
+  {
+   "msg_type": "clear_output",
+   "content": {
+    "wait": true
+   }
+  },
+  {
+   "msg_type": "stream",
+   "content": {
+    "name": "stdout",
+    "text": "2\n"
+   }
+  },
+  {
+   "msg_type": "status",
+   "content": {
+    "execution_state": "idle"
+   }
+  }
+ ]
+}

@@ -1,0 +1,48 @@
+[project]
+name = "quire"
+version = "0.1.0"
+description = "A notebook where Claude is a cell."
+requires-python = ">=3.13"
+dependencies = [
+    "claude-agent-sdk==0.2.189",
+    "ipykernel>=7.4.0",
+    "jupyter-client>=8.10.0",
+    "nbformat>=5.11.1",
+    "pydantic>=2.14.3",
+    "starlette>=1.10.0",
+    "uvicorn[standard]>=0.54.0",
+]
+
+[project.scripts]
+quire = "quire.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.13,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv]
+exclude-newer = "7 days"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+markers = [
+  "kernel: starts a real Jupyter kernel (slower)",
+  "live: calls Claude through the local CLI (opt-in, uses the subscription)",
+]
+addopts = "-m 'not live'"
+
+# Lint with the Homebrew `ruff` binary: the copy uv installs into .venv is blocked on this machine.
+[tool.ruff]
+line-length = 110
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]

@@ -1,0 +1,8 @@
+repos:
+  - repo: local
+    hooks:
+      - id: gitleaks
+        name: gitleaks (installed binary)
+        entry: gitleaks git --pre-commit --staged --redact --config .gitleaks.toml
+        language: system
+        pass_filenames: false

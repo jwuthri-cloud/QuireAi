@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Quire</title>
+    <script>
+      // Resolve the theme before first paint: stored choice, else the system setting.
+      (function () {
+        var stored = null;
+        try {
+          stored = localStorage.getItem("quire.theme");
+        } catch (e) {}
+        var system = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+        document.documentElement.dataset.theme = stored || system;
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

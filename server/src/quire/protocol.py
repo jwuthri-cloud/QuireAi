@@ -1,0 +1,392 @@
+"""WebSocket messages between the browser and the server.
+
+One socket per open notebook: `/ws?path=<notebook path relative to the root folder>`. Every message is
+a JSON object with a `t` field. On connect the server sends one `snapshot`; after that it sends deltas.
+`web/src/protocol/types.ts` mirrors this file by hand: change both together.
+"""
+
+from typing import Annotated, Any, Literal
+
+from pydantic import BaseModel, Field, TypeAdapter
+
+from .doc.model import Cell
+from .doc.ops import CellDelete, CellInsert, CellKindSet, CellMeta, CellMove, CellSource, Op, OutClear
+
+PermissionMode = Literal["read", "ask", "auto"]
+TurnStatus = Literal["queued", "running", "done", "error", "interrupted"]
+
+# ---------------------------------------------------------------- shared shapes
+
+
+class KernelInfo(BaseModel):
+    state: Literal["off", "starting", "idle", "busy", "dead"] = "off"
+    python: str | None = None  # interpreter path
+    label: str | None = None  # short name shown in the top bar: ".venv", "built-in"
+    source: Literal["chosen", "venv", "builtin"] | None = None
+    error: str | None = None  # why the kernel cannot start, with the fix
+
+
+class Variable(BaseModel):
+    name: str
+    kind: Literal["value", "function", "class"] = "value"
+    type: str = ""
+    shape: str | None = None  # "1000 x 12", or a length
+    summary: str = ""
+    cell: str | None = None  # the cell that last bound it, when known
+
+
+class Runtime(BaseModel):
+    """Everything that changes while the notebook is open but is not part of the document."""
+
+    kernel: KernelInfo = Field(default_factory=KernelInfo)
+    variables: list[Variable] = Field(default_factory=list)  # refreshed after every run
+    running: str | None = None  # id of the cell that runs now, or "scratch" for an agent scratch run
+    queued: list[str] = Field(default_factory=list)
+    stale: list[str] = Field(default_factory=list)  # cells whose inputs changed since they last ran
+    dirty: bool = False  # unsaved changes
+    external_change: bool = False  # the file changed on disk: saving waits for `save` or `reload`
+
+
+class ToolCall(BaseModel):
+    id: str
+    name: str  # short tool name: "read_cell", "run_cell", ...
+    input: dict[str, Any] = Field(default_factory=dict)
+    status: Literal["run", "wait", "done", "error", "denied"] = "run"  # wait = needs the user's approval
+    summary: str = ""  # one line about what came back
+    cell: str | None = None  # the cell this call read or changed, if any
+
+
+class PermissionRequest(BaseModel):
+    id: str
+    tool: str  # short tool name
+    title: str  # "Run cell 3", "Run scratch code", "Edit cell 5"
+    detail: str  # the code that would run, or the new source
+    call: str | None = None  # id of the ToolCall that waits
+
+
+class CheckpointCell(BaseModel):
+    id: str
+    change: Literal["created", "edited", "deleted"]
+    state: Literal["open", "kept", "undone", "conflict"] = "open"  # conflict = you edited it afterwards
+    before: str | None = None  # source before the turn (None for a created cell): the UI shows the diff
+
+
+class KernelEffects(BaseModel):
+    """What a turn did to the kernel. This part cannot be undone."""
+
+    ran: list[str] = Field(default_factory=list)  # cell ids
+    scratch: int = 0
+    new: list[str] = Field(default_factory=list)  # variable names
+    rebound: list[str] = Field(default_factory=list)
+
+
+class Checkpoint(BaseModel):
+    cells: list[CheckpointCell] = Field(default_factory=list)
+    kernel: KernelEffects = Field(default_factory=KernelEffects)
+
+
+class Usage(BaseModel):
+    input: int = 0
+    cache_read: int = 0
+    output: int = 0
+    context_used: int | None = None  # tokens in the session's context window after this turn
+    context_max: int | None = None
+
+
+class AttachmentInfo(BaseModel):
+    """What a turn records about a file sent with it. Quire does not keep the file itself."""
+
+    name: str
+    media_type: str
+    size: int  # bytes
+
+
+class Turn(BaseModel):
+    """One request to Claude. `cell` is the agent cell that asked, or None for a side-panel message."""
+
+    id: str
+    cell: str | None = None
+    prompt: str
+    attachments: list[AttachmentInfo] = Field(default_factory=list)
+    status: TurnStatus = "queued"
+    answer: str = ""
+    thinking: str = ""
+    tools: list[ToolCall] = Field(default_factory=list)
+    permission: PermissionRequest | None = None  # set while the turn waits for the user
+    error: str | None = None
+    checkpoint: Checkpoint = Field(default_factory=Checkpoint)
+    usage: Usage | None = None
+    context_tokens: int | None = None  # estimated size of the context packet sent with this turn
+    started_at: float = 0.0  # unix seconds
+    seconds: float | None = None
+
+
+class ChatInfo(BaseModel):
+    """One conversation with Claude about this notebook, as the panel lists it."""
+
+    id: str
+    title: str = ""  # the first question, cut short; empty until one is asked
+    updated_at: float = 0.0  # unix seconds
+    turns: int = 0
+
+
+class AgentState(BaseModel):
+    available: bool = True
+    reason: str | None = None  # why Claude is not available (for example: `claude` not found)
+    mode: PermissionMode = "ask"
+    model: str | None = None  # the model id the CLI reported; the chosen name until the next turn
+    model_choice: str | None = None  # what the user chose (a CLI alias or id); None = Claude Code's default
+    login: str | None = None  # the CLI's `apiKeySource`: "none" means the Claude Code login is used
+    busy: bool = False
+    context_used: int | None = None
+    context_max: int | None = None
+    session_turns: int = 0  # turns on the current Claude session (0 = the next turn starts cold)
+    chat: str | None = None  # id of the open chat: the turns of a snapshot are its turns
+    chats: list[ChatInfo] = Field(default_factory=list)  # every chat with a turn, and the open one
+
+
+class ContextSection(BaseModel):
+    key: str  # "cells", "variables", "delta", "mentions", "notes"
+    title: str
+    tokens: int
+    text: str
+
+
+class ContextReport(BaseModel):
+    """Exactly what was sent to Claude as context for one turn."""
+
+    turn: str
+    mode: Literal["full", "delta"]
+    sections: list[ContextSection]
+    tokens: int
+    budget: int
+
+
+# ---------------------------------------------------------------- browser -> server
+
+ClientOp = Annotated[
+    CellInsert | CellDelete | CellMove | CellSource | CellKindSet | CellMeta | OutClear,
+    Field(discriminator="type"),
+]
+
+
+class EditMessage(BaseModel):
+    """Document edits. `base` maps cell id -> the cell `rev` the edit was made against (source edits)."""
+
+    t: Literal["op"] = "op"
+    id: str  # the client's id for this change: echoed in `ops.ack` or `reject.id`
+    ops: list[ClientOp]
+    base: dict[str, int] = Field(default_factory=dict)
+
+
+class LeaseMessage(BaseModel):
+    """The user started (held=true) or stopped typing in a cell. Claude cannot edit a held cell."""
+
+    t: Literal["lease"] = "lease"
+    cell: str
+    held: bool
+
+
+class ExecMessage(BaseModel):
+    t: Literal["exec"] = "exec"
+    cells: list[str]
+
+
+class KernelMessage(BaseModel):
+    t: Literal["kernel"] = "kernel"
+    action: Literal["start", "interrupt", "restart"]
+
+
+class SaveMessage(BaseModel):
+    t: Literal["save"] = "save"
+    overwrite: bool = False  # true: write even though the file changed on disk
+
+
+class ReloadMessage(BaseModel):
+    """Drop the open document and read the file from disk again."""
+
+    t: Literal["reload"] = "reload"
+
+
+class Attachment(BaseModel):
+    """A file sent with a panel message: an image, or a text file. `data` is the file in base64."""
+
+    name: str = Field(max_length=200)
+    media_type: str = Field(max_length=100)
+    data: str = Field(max_length=7_000_000)  # 5 MB in base64, rounded up
+
+
+class AskMessage(BaseModel):
+    """Start a turn. With `cell`, the prompt is that agent cell's source; without, `prompt` is used."""
+
+    t: Literal["agent.ask"] = "agent.ask"
+    cell: str | None = None
+    prompt: str = ""
+    attachments: list[Attachment] = Field(default_factory=list, max_length=5)  # panel messages only
+
+
+class InterruptMessage(BaseModel):
+    t: Literal["agent.interrupt"] = "agent.interrupt"
+
+
+class PermissionMessage(BaseModel):
+    t: Literal["agent.permission"] = "agent.permission"
+    request: str
+    allow: bool
+    message: str | None = None  # told to Claude when the user says no
+
+
+class ModeMessage(BaseModel):
+    t: Literal["agent.mode"] = "agent.mode"
+    mode: PermissionMode
+
+
+class ModelMessage(BaseModel):
+    """Use this Claude model from the next turn on. None: the default of the user's Claude Code."""
+
+    t: Literal["agent.model"] = "agent.model"
+    model: str | None = Field(default=None, pattern=r"^[A-Za-z][\w.\[\]-]{0,63}$")  # never a CLI flag
+
+
+class NewChatMessage(BaseModel):
+    """Start a new chat: an empty timeline and a new Claude session. The chat that was open stays listed."""
+
+    t: Literal["agent.new"] = "agent.new"
+
+
+class OpenChatMessage(BaseModel):
+    """Open another chat of this notebook: its timeline comes back and Claude resumes its session."""
+
+    t: Literal["agent.chat"] = "agent.chat"
+    chat: str = Field(pattern=r"^[0-9a-f]{10}$")
+
+
+class CheckpointMessage(BaseModel):
+    """Keep or undo the edits of one turn. `cells` limits it to some cells; `force` overrides a conflict."""
+
+    t: Literal["checkpoint"] = "checkpoint"
+    turn: str
+    action: Literal["keep", "undo"]
+    cells: list[str] | None = None
+    force: bool = False
+
+
+ClientMessage = Annotated[
+    EditMessage
+    | LeaseMessage
+    | ExecMessage
+    | KernelMessage
+    | SaveMessage
+    | ReloadMessage
+    | AskMessage
+    | InterruptMessage
+    | PermissionMessage
+    | ModeMessage
+    | ModelMessage
+    | NewChatMessage
+    | OpenChatMessage
+    | CheckpointMessage,
+    Field(discriminator="t"),
+]
+CLIENT_MESSAGE: TypeAdapter[ClientMessage] = TypeAdapter(ClientMessage)
+
+# ---------------------------------------------------------------- server -> browser
+
+
+class Snapshot(BaseModel):
+    t: Literal["snapshot"] = "snapshot"
+    conn: str  # this connection's id: `ops.actor` equals it for the client's own edits
+    rev: int
+    path: str  # relative to the root folder
+    cells: list[Cell]
+    runtime: Runtime
+    agent: AgentState
+    turns: list[Turn]
+
+
+class OpsMessage(BaseModel):
+    """A batch of ops was applied. Apply them in order; `rev` is the document revision after them."""
+
+    t: Literal["ops"] = "ops"
+    rev: int
+    origin: Literal["user", "agent", "kernel", "system"]
+    actor: str | None = None  # connection id (user) or turn id (agent, system undo)
+    ack: str | None = None  # the `op.id` this batch answers, meaningful to `actor` only
+    ops: list[Op]
+
+
+class RejectMessage(BaseModel):
+    """An `op` was not applied. `cells` holds the server's current version of the cells it touched."""
+
+    t: Literal["reject"] = "reject"
+    id: str
+    reason: str
+    cells: list[Cell]
+
+
+class RuntimeMessage(BaseModel):
+    t: Literal["runtime"] = "runtime"
+    runtime: Runtime
+
+
+class AgentStateMessage(BaseModel):
+    t: Literal["agent.state"] = "agent.state"
+    agent: AgentState
+
+
+class TurnMessage(BaseModel):
+    """A turn was created or changed in any way other than streamed text: replace it by id."""
+
+    t: Literal["agent.turn"] = "agent.turn"
+    turn: Turn
+
+
+class TurnsMessage(BaseModel):
+    """Another chat is open now: replace the whole list of turns."""
+
+    t: Literal["agent.turns"] = "agent.turns"
+    turns: list[Turn]
+
+
+class TurnDelta(BaseModel):
+    """Streamed text: append `text` to the turn's `answer` or `thinking`."""
+
+    t: Literal["agent.delta"] = "agent.delta"
+    turn: str
+    field: Literal["answer", "thinking"]
+    text: str
+
+
+class ToolMessage(BaseModel):
+    """A tool call started or changed: insert or replace it in the turn's `tools` by `call.id`."""
+
+    t: Literal["agent.tool"] = "agent.tool"
+    turn: str
+    call: ToolCall
+
+
+class ContextMessage(BaseModel):
+    t: Literal["context.report"] = "context.report"
+    report: ContextReport
+
+
+class ErrorMessage(BaseModel):
+    """Something the user should see as a notice."""
+
+    t: Literal["error"] = "error"
+    message: str
+
+
+ServerMessage = (
+    Snapshot
+    | OpsMessage
+    | RejectMessage
+    | RuntimeMessage
+    | AgentStateMessage
+    | TurnMessage
+    | TurnsMessage
+    | TurnDelta
+    | ToolMessage
+    | ContextMessage
+    | ErrorMessage
+)

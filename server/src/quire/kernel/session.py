@@ -1,0 +1,240 @@
+"""One running kernel.
+
+Exactly one reader per channel: each reader files messages under the id of the request that caused
+them, so concurrent executions never steal each other's messages.
+
+Introspection (`evaluate`) runs on a kernel subshell when the kernel has them (ipykernel 7+), so the
+agent can look at variables while a cell is running. Without subshells it waits for the main shell
+and raises KernelBusy after a short timeout.
+"""
+
+import ast
+import asyncio
+import json
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any, Literal
+
+from jupyter_client import AsyncKernelManager
+
+from .interpreter import Interpreter, InterpreterSpecs, require_ipykernel
+
+KernelState = Literal["starting", "idle", "busy", "dead"]
+IopubHandler = Callable[[str, dict[str, Any]], None]
+
+HELPER_MODULE = "_quire_helper"
+_HELPER_SOURCE = (Path(__file__).parent / "kernel_helper.py").read_text()
+_INSTALL_HELPER = (
+    "import sys as _s, types as _t\n"
+    f"_m = _t.ModuleType({HELPER_MODULE!r})\n"
+    f"exec(compile({_HELPER_SOURCE!r}, {HELPER_MODULE!r}, 'exec'), _m.__dict__)\n"
+    f"_s.modules[{HELPER_MODULE!r}] = _m\n"
+    "del _s, _t, _m\n"
+)
+
+
+class KernelBusy(Exception):
+    """The kernel is running a cell and cannot answer right now."""
+
+
+class KernelDied(Exception):
+    """The kernel process ended while a request was waiting."""
+
+
+class EvaluationError(Exception):
+    """An introspection expression raised inside the kernel."""
+
+
+class KernelSession:
+    def __init__(self, interpreter: Interpreter, cwd: Path, on_state: Callable[[KernelState], None]) -> None:
+        self.interpreter = interpreter
+        self.cwd = cwd
+        self.state: KernelState = "starting"
+        self._on_state = on_state
+        self._km: AsyncKernelManager | None = None
+        self._kc: Any = None
+        self._subshell: str | None = None
+        self._handlers: dict[str, IopubHandler] = {}
+        self._replies: dict[str, asyncio.Future[dict[str, Any]]] = {}
+        self._tasks: list[asyncio.Task[None]] = []
+        self._running = 0
+
+    # ---- lifecycle ----
+    async def start(self) -> None:
+        await asyncio.to_thread(require_ipykernel, self.interpreter)
+        self._km = AsyncKernelManager(
+            kernel_spec_manager=InterpreterSpecs(), kernel_name=self.interpreter.python
+        )
+        await self._km.start_kernel(cwd=str(self.cwd))
+        await self._connect()
+
+    async def _connect(self) -> None:
+        assert self._km is not None
+        self._kc = self._km.client()
+        self._kc.start_channels()
+        await self._kc.wait_for_ready(timeout=60)
+        self._tasks = [
+            asyncio.create_task(self._pump(self._kc.get_iopub_msg, self._on_iopub)),
+            asyncio.create_task(self._pump(self._kc.get_shell_msg, self._on_reply)),
+            asyncio.create_task(self._pump(self._kc.get_control_msg, self._on_reply)),
+            asyncio.create_task(self._watch()),
+        ]
+        info = await self._request(self._kc.shell_channel, "kernel_info_request", {})
+        self._subshell = None
+        if "kernel subshells" in info.get("supported_features", []):
+            created = await self._request(self._kc.control_channel, "create_subshell_request", {})
+            self._subshell = created["subshell_id"]
+        reply = await self.execute(_INSTALL_HELPER, silent=True)
+        if reply["status"] != "ok":
+            raise RuntimeError(f"could not install the inspection helper: {reply.get('evalue')}")
+        self._set_state("idle")
+
+    async def _disconnect(self) -> None:
+        for task in self._tasks:
+            task.cancel()
+        self._tasks = []
+        for future in self._replies.values():
+            if not future.done():
+                future.set_exception(KernelDied("the kernel was stopped"))
+        self._replies.clear()
+        self._handlers.clear()
+        self._running = 0
+        if self._kc is not None:
+            self._kc.stop_channels()
+            self._kc = None
+
+    async def shutdown(self) -> None:
+        await self._disconnect()
+        if self._km is not None:
+            await self._km.shutdown_kernel(now=True)
+            self._km = None
+        self._set_state("dead")
+
+    async def restart(self) -> None:
+        assert self._km is not None
+        self._set_state("starting")
+        await self._disconnect()
+        await self._km.restart_kernel(now=True)
+        await self._connect()
+
+    async def interrupt(self) -> None:
+        if self._km is not None:
+            await self._km.interrupt_kernel()
+
+    @property
+    def has_subshell(self) -> bool:
+        return self._subshell is not None
+
+    # ---- message routing ----
+    def _set_state(self, state: KernelState) -> None:
+        if state != self.state:
+            self.state = state
+            self._on_state(state)
+
+    async def _pump(self, receive: Callable[[], Any], handle: Callable[[dict[str, Any]], None]) -> None:
+        while True:
+            handle(await receive())
+
+    async def _watch(self) -> None:
+        assert self._km is not None
+        while await self._km.is_alive():
+            await asyncio.sleep(1)
+        for future in self._replies.values():
+            if not future.done():
+                future.set_exception(KernelDied("the kernel process ended"))
+        self._set_state("dead")
+
+    def _on_iopub(self, message: dict[str, Any]) -> None:
+        handler = self._handlers.get(message["parent_header"].get("msg_id", ""))
+        if handler is not None:
+            handler(message["msg_type"], message["content"])
+
+    def _on_reply(self, message: dict[str, Any]) -> None:
+        future = self._replies.get(message["parent_header"].get("msg_id", ""))
+        if future is not None and not future.done():
+            future.set_result(message["content"])
+
+    def _send(self, channel: Any, msg_type: str, content: dict[str, Any], subshell: str | None) -> str:
+        message = self._kc.session.msg(msg_type, content)
+        if subshell is not None:
+            message["header"]["subshell_id"] = subshell
+        msg_id = message["header"]["msg_id"]
+        self._replies[msg_id] = asyncio.get_running_loop().create_future()
+        channel.send(message)
+        return msg_id
+
+    async def _request(self, channel: Any, msg_type: str, content: dict[str, Any]) -> dict[str, Any]:
+        msg_id = self._send(channel, msg_type, content, None)
+        try:
+            return await self._replies[msg_id]
+        finally:
+            self._replies.pop(msg_id, None)
+
+    # ---- execution ----
+    async def execute(
+        self,
+        code: str,
+        *,
+        on_iopub: IopubHandler | None = None,
+        silent: bool = False,
+        store_history: bool = True,
+        user_expressions: dict[str, str] | None = None,
+        on_subshell: bool = False,
+    ) -> dict[str, Any]:
+        """Runs code and returns the kernel's execute_reply content, after all its output has arrived.
+
+        `silent` hides all output and never counts as a run. `store_history=False` keeps output but
+        leaves the execution counter and the input history alone (used for scratch runs).
+        """
+        if self._kc is None:
+            raise KernelDied("the kernel is not running")
+        content = {
+            "code": code,
+            "silent": silent,
+            "store_history": store_history and not silent,
+            "user_expressions": user_expressions or {},
+            "allow_stdin": False,
+            "stop_on_error": True,
+        }
+        subshell = self._subshell if on_subshell else None
+        idle = asyncio.Event()
+
+        def route(msg_type: str, message: dict[str, Any]) -> None:
+            if msg_type == "status" and message["execution_state"] == "idle":
+                idle.set()
+            elif on_iopub is not None:
+                on_iopub(msg_type, message)
+
+        msg_id = self._send(self._kc.shell_channel, "execute_request", content, subshell)
+        self._handlers[msg_id] = route
+        counts = subshell is None and not silent
+        if counts:
+            self._running += 1
+            self._set_state("busy")
+        try:
+            reply = await self._replies[msg_id]
+            await idle.wait()
+            return reply
+        finally:
+            self._handlers.pop(msg_id, None)
+            self._replies.pop(msg_id, None)
+            if counts:
+                self._running -= 1
+                if self._running == 0 and self.state == "busy":
+                    self._set_state("idle")
+
+    async def evaluate(self, expression: str, *, timeout: float = 5.0) -> Any:
+        """Evaluates an expression that returns a JSON string, without touching history or outputs."""
+        call = self.execute("", silent=True, user_expressions={"r": expression}, on_subshell=True)
+        try:
+            reply = await asyncio.wait_for(call, timeout)
+        except TimeoutError:
+            raise KernelBusy("the kernel is busy running a cell") from None
+        result = reply.get("user_expressions", {}).get("r", {})
+        if result.get("status") != "ok":
+            raise EvaluationError(f"{result.get('ename')}: {result.get('evalue')}")
+        return json.loads(ast.literal_eval(result["data"]["text/plain"]))
+
+    async def helper(self, call: str, *, timeout: float = 5.0) -> Any:
+        """Calls a function of the injected helper, for example helper("variables()")."""
+        return await self.evaluate(f"__import__({HELPER_MODULE!r}).{call}", timeout=timeout)

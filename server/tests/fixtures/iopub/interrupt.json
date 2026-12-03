@@ -1,0 +1,37 @@
+{
+ "code": "import time\ntime.sleep(30)",
+ "iopub": [
+  {
+   "msg_type": "status",
+   "content": {
+    "execution_state": "busy"
+   }
+  },
+  {
+   "msg_type": "execute_input",
+   "content": {
+    "code": "import time\ntime.sleep(30)",
+    "execution_count": 12
+   }
+  },
+  {
+   "msg_type": "error",
+   "content": {
+    "traceback": [
+     "\u001b[31m---------------------------------------------------------------------------\u001b[39m",
+     "\u001b[31mKeyboardInterrupt\u001b[39m                         Traceback (most recent call last)",
+     "\u001b[36mCell\u001b[39m\u001b[36m \u001b[39m\u001b[32mIn[12]\u001b[39m\u001b[32m, line 2\u001b[39m\n\u001b[32m      1\u001b[39m \u001b[38;5;28;01mimport\u001b[39;00m time\n\u001b[32m----> \u001b[39m\u001b[32m2\u001b[39m time.sleep(\u001b[32m30\u001b[39m)\n",
+     "\u001b[31mKeyboardInterrupt\u001b[39m: "
+    ],
+    "ename": "KeyboardInterrupt",
+    "evalue": ""
+   }
+  },
+  {
+   "msg_type": "status",
+   "content": {
+    "execution_state": "idle"
+   }
+  }
+ ]
+}

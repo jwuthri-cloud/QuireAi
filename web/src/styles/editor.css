@@ -1,0 +1,111 @@
+/* editor.css — CodeMirror, themed from the tokens.
+   CodeMirror mounts its own base theme as an adopted style sheet, which the cascade places after this
+   file. Every rule here therefore starts with `.cm-editor.cm-quire` to outrank it by specificity. */
+
+.cm-editor.cm-quire {
+  color: var(--ink-1);
+}
+.cm-editor.cm-quire.cm-focused {
+  outline: none;
+}
+.cm-editor.cm-quire .cm-cursor {
+  border-left: 2px solid var(--accent);
+  margin-left: -1px;
+}
+.cm-editor.cm-quire .cm-selectionBackground,
+.cm-editor.cm-quire.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground {
+  background: var(--accent-soft);
+}
+.cm-editor.cm-quire .cm-selectionMatch,
+.cm-editor.cm-quire.cm-focused .cm-matchingBracket {
+  background: var(--surface-3);
+}
+.cm-editor.cm-quire .cm-placeholder {
+  color: var(--ink-3);
+}
+
+/* ---------- code and markdown source: looks exactly like the static `.code` block ---------- */
+.cm-editor.cm-quire--python,
+.cm-editor.cm-quire--markdown {
+  border-radius: var(--r-md);
+  background: var(--surface-1);
+}
+.cm-editor.cm-quire--python .cm-scroller,
+.cm-editor.cm-quire--markdown .cm-scroller {
+  font-family: var(--font-mono);
+  font-size: var(--t-code);
+  line-height: var(--lh-code);
+  font-variant-ligatures: none;
+}
+.cm-editor.cm-quire--python .cm-content,
+.cm-editor.cm-quire--markdown .cm-content {
+  padding: 11px 0;
+}
+.cm-editor.cm-quire--python .cm-line,
+.cm-editor.cm-quire--markdown .cm-line {
+  padding: 0 14px;
+}
+
+/* ---------- prompts (agent cell, panel composer): the type of the surrounding text ---------- */
+.cm-editor.cm-quire--prompt .cm-scroller {
+  font-family: inherit;
+  line-height: inherit;
+}
+.cm-editor.cm-quire--prompt .cm-content {
+  padding: 0;
+}
+/* 2px at the sides: the cursor is drawn 1px left of its character, and the scroller cuts off what is
+   outside it. Without this the cursor at the start of a line is invisible. The hosts take the 2px back. */
+.cm-editor.cm-quire--prompt .cm-line {
+  padding: 0 2px;
+}
+
+/* ---------- completion list ---------- */
+.cm-editor.cm-quire .cm-tooltip {
+  border: 0;
+  border-radius: var(--r-md);
+  background: var(--raise);
+  box-shadow: var(--raise-shadow);
+  color: var(--ink-1);
+  overflow: hidden;
+}
+.cm-editor.cm-quire .cm-tooltip-autocomplete > ul {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  max-height: 14em;
+}
+.cm-editor.cm-quire .cm-tooltip-autocomplete > ul > li {
+  padding: 3px 10px;
+}
+.cm-editor.cm-quire .cm-tooltip-autocomplete > ul > li[aria-selected] {
+  background: var(--accent-soft);
+  color: var(--ink-1);
+}
+.cm-editor.cm-quire .cm-completionIcon {
+  display: none;
+}
+.cm-editor.cm-quire .cm-completionDetail {
+  margin-left: 12px;
+  font-family: var(--font-ui);
+  font-style: normal;
+  color: var(--ink-3);
+}
+.cm-editor.cm-quire .cm-completionMatchedText {
+  text-decoration: none;
+  color: var(--accent-ink);
+}
+
+/* ---------- syntax classes shared by editors and static code (see editor/highlight.tsx) ---------- */
+.tok-h {
+  font-weight: var(--w-semi);
+  color: var(--ink-1);
+}
+.tok-em {
+  font-style: italic;
+}
+.tok-strong {
+  font-weight: var(--w-semi);
+}
+.tok-l {
+  color: var(--syn-func);
+}

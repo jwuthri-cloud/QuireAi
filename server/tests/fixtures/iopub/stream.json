@@ -1,0 +1,38 @@
+{
+ "code": "import sys\nprint(\"out 1\")\nprint(\"err 1\", file=sys.stderr)\nprint(\"out 2\")",
+ "iopub": [
+  {
+   "msg_type": "status",
+   "content": {
+    "execution_state": "busy"
+   }
+  },
+  {
+   "msg_type": "execute_input",
+   "content": {
+    "code": "import sys\nprint(\"out 1\")\nprint(\"err 1\", file=sys.stderr)\nprint(\"out 2\")",
+    "execution_count": 1
+   }
+  },
+  {
+   "msg_type": "stream",
+   "content": {
+    "name": "stdout",
+    "text": "out 1\nout 2\n"
+   }
+  },
+  {
+   "msg_type": "stream",
+   "content": {
+    "name": "stderr",
+    "text": "err 1\n"
+   }
+  },
+  {
+   "msg_type": "status",
+   "content": {
+    "execution_state": "idle"
+   }
+  }
+ ]
+}

@@ -1,0 +1,17 @@
+# python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+# web
+node_modules/
+web/dist/
+# local
+.DS_Store
+.quire/
+*.log
+.claude/
+# lock files stay on the machine that made them: they name the package index that machine uses
+server/uv.lock
+web/package-lock.json

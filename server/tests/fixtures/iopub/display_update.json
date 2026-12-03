@@ -1,0 +1,50 @@
+{
+ "code": "from IPython.display import display, update_display, Markdown\ndisplay(Markdown(\"v1\"), display_id=\"d1\")\nupdate_display(Markdown(\"v2\"), display_id=\"d1\")",
+ "iopub": [
+  {
+   "msg_type": "status",
+   "content": {
+    "execution_state": "busy"
+   }
+  },
+  {
+   "msg_type": "execute_input",
+   "content": {
+    "code": "from IPython.display import display, update_display, Markdown\ndisplay(Markdown(\"v1\"), display_id=\"d1\")\nupdate_display(Markdown(\"v2\"), display_id=\"d1\")",
+    "execution_count": 3
+   }
+  },
+  {
+   "msg_type": "display_data",
+   "content": {
+    "data": {
+     "text/plain": "<IPython.core.display.Markdown object>",
+     "text/markdown": "v1"
+    },
+    "metadata": {},
+    "transient": {
+     "display_id": "d1"
+    }
+   }
+  },
+  {
+   "msg_type": "update_display_data",
+   "content": {
+    "data": {
+     "text/plain": "<IPython.core.display.Markdown object>",
+     "text/markdown": "v2"
+    },
+    "metadata": {},
+    "transient": {
+     "display_id": "d1"
+    }
+   }
+  },
+  {
+   "msg_type": "status",
+   "content": {
+    "execution_state": "idle"
+   }
+  }
+ ]
+}

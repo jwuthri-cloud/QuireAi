@@ -1,0 +1,45 @@
+{
+ "code": "import sys\nfor i in range(3):\n    sys.stdout.write(f\"\\r{i + 1}/3\")\n    sys.stdout.flush()",
+ "iopub": [
+  {
+   "msg_type": "status",
+   "content": {
+    "execution_state": "busy"
+   }
+  },
+  {
+   "msg_type": "execute_input",
+   "content": {
+    "code": "import sys\nfor i in range(3):\n    sys.stdout.write(f\"\\r{i + 1}/3\")\n    sys.stdout.flush()",
+    "execution_count": 5
+   }
+  },
+  {
+   "msg_type": "stream",
+   "content": {
+    "name": "stdout",
+    "text": "\r1/3"
+   }
+  },
+  {
+   "msg_type": "stream",
+   "content": {
+    "name": "stdout",
+    "text": "\r2/3"
+   }
+  },
+  {
+   "msg_type": "stream",
+   "content": {
+    "name": "stdout",
+    "text": "\r3/3"
+   }
+  },
+  {
+   "msg_type": "status",
+   "content": {
+    "execution_state": "idle"
+   }
+  }
+ ]
+}

@@ -1,0 +1,35 @@
+{
+ "code": "from IPython.display import Image\nImage(data=bytes.fromhex(\"89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c4944415478da63f8cfc000000301010018dd8db00000000049454e44ae426082\"))",
+ "iopub": [
+  {
+   "msg_type": "status",
+   "content": {
+    "execution_state": "busy"
+   }
+  },
+  {
+   "msg_type": "execute_input",
+   "content": {
+    "code": "from IPython.display import Image\nImage(data=bytes.fromhex(\"89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c4944415478da63f8cfc000000301010018dd8db00000000049454e44ae426082\"))",
+    "execution_count": 7
+   }
+  },
+  {
+   "msg_type": "execute_result",
+   "content": {
+    "data": {
+     "image/png": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR42mP4z8AAAAMBAQAY3Y2wAAAAAElFTkSuQmCC",
+     "text/plain": "<IPython.core.display.Image object>"
+    },
+    "metadata": {},
+    "execution_count": 7
+   }
+  },
+  {
+   "msg_type": "status",
+   "content": {
+    "execution_state": "idle"
+   }
+  }
+ ]
+}

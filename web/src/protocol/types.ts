@@ -1,0 +1,301 @@
+/**
+ * Hand mirror of the server's wire types: `server/src/quire/protocol.py`, `doc/model.py`, `doc/ops.py`.
+ * Change both sides together.
+ */
+
+// ---------------------------------------------------------------- document
+
+export type CellKind = "code" | "markdown" | "raw" | "agent";
+export type MimeBundle = Record<string, unknown>;
+
+export interface StreamOutput {
+  output_type: "stream";
+  name: string;
+  text: string;
+}
+export interface ErrorOutput {
+  output_type: "error";
+  ename: string;
+  evalue: string;
+  traceback: string[];
+}
+export interface DisplayOutput {
+  output_type: "display_data" | "execute_result";
+  data: MimeBundle;
+  metadata?: Record<string, unknown>;
+  execution_count?: number | null;
+}
+export type Output = StreamOutput | ErrorOutput | DisplayOutput;
+
+export interface Cell {
+  id: string;
+  kind: CellKind;
+  source: string;
+  outputs: Output[];
+  execution_count: number | null;
+  metadata: Record<string, unknown>;
+  attachments: Record<string, unknown> | null;
+  /** Moves when the source or kind changes. */
+  rev: number;
+  /** Moves when the outputs change. */
+  out_rev: number;
+}
+
+/** Quire's own per-cell settings, stored under `metadata.quire`. */
+export interface QuireFlags {
+  pinned?: boolean;
+  hidden?: boolean;
+  /** Agent cells: shown as two lines (the question, the start of the answer). A view setting only. */
+  collapsed?: boolean;
+  /** Agent cells: the final answer and how the last turn ended. */
+  answer?: string;
+  status?: string;
+}
+
+// ---------------------------------------------------------------- ops
+
+export type Op =
+  | { type: "cell.insert"; index: number; cell: Cell }
+  | { type: "cell.delete"; id: string }
+  | { type: "cell.move"; id: string; index: number }
+  | { type: "cell.source"; id: string; source: string }
+  | { type: "cell.kind"; id: string; kind: CellKind }
+  | { type: "cell.meta"; id: string; patch: Record<string, unknown> }
+  | { type: "cell.exec_count"; id: string; count: number | null }
+  | { type: "out.clear"; id: string }
+  | { type: "out.append"; id: string; output: Output }
+  | { type: "out.replace"; id: string; index: number; output: Output }
+  | { type: "out.stream"; id: string; index: number; keep: number; text: string }
+  | { type: "out.set"; id: string; outputs: Output[]; execution_count: number | null };
+
+/** The ops a browser may send. Kernel output ops only ever come from the server. */
+export type ClientOp = Extract<
+  Op,
+  { type: "cell.insert" | "cell.delete" | "cell.move" | "cell.source" | "cell.kind" | "cell.meta" | "out.clear" }
+>;
+
+// ---------------------------------------------------------------- shared shapes
+
+export type PermissionMode = "read" | "ask" | "auto";
+export type TurnStatus = "queued" | "running" | "done" | "error" | "interrupted";
+export type KernelState = "off" | "starting" | "idle" | "busy" | "dead";
+
+export interface KernelInfo {
+  state: KernelState;
+  python: string | null;
+  label: string | null;
+  source: "chosen" | "venv" | "builtin" | null;
+  error: string | null;
+}
+
+export interface Runtime {
+  kernel: KernelInfo;
+  /** Id of the cell that runs now, or "scratch" for an agent scratch run. */
+  running: string | null;
+  queued: string[];
+  stale: string[];
+  dirty: boolean;
+  external_change: boolean;
+  /** The kernel's variables, refreshed after every run. */
+  variables: Variable[];
+}
+
+export interface Variable {
+  name: string;
+  kind: "value" | "function" | "class";
+  type: string;
+  /** "1000 x 12", or a length. */
+  shape: string | null;
+  summary: string;
+  /** The cell that last bound it, when known. */
+  cell: string | null;
+}
+
+export interface ToolCall {
+  id: string;
+  name: string;
+  input: Record<string, unknown>;
+  status: "run" | "wait" | "done" | "error" | "denied";
+  summary: string;
+  cell: string | null;
+}
+
+export interface PermissionRequest {
+  id: string;
+  tool: string;
+  title: string;
+  detail: string;
+  call: string | null;
+}
+
+export interface CheckpointCell {
+  id: string;
+  change: "created" | "edited" | "deleted";
+  state: "open" | "kept" | "undone" | "conflict";
+  before: string | null;
+}
+
+export interface KernelEffects {
+  ran: string[];
+  scratch: number;
+  new: string[];
+  rebound: string[];
+}
+
+export interface Checkpoint {
+  cells: CheckpointCell[];
+  kernel: KernelEffects;
+}
+
+export interface Usage {
+  input: number;
+  cache_read: number;
+  output: number;
+  context_used: number | null;
+  context_max: number | null;
+}
+
+/** A file sent with a panel message: an image, or a text file. `data` is the file in base64. */
+export interface Attachment {
+  name: string;
+  media_type: string;
+  data: string;
+}
+
+/** What a turn records about a file sent with it. Quire does not keep the file itself. */
+export interface AttachmentInfo {
+  name: string;
+  media_type: string;
+  /** Bytes. */
+  size: number;
+}
+
+export interface Turn {
+  id: string;
+  /** The agent cell that asked, or null for a side-panel message. */
+  cell: string | null;
+  prompt: string;
+  attachments: AttachmentInfo[];
+  status: TurnStatus;
+  answer: string;
+  thinking: string;
+  tools: ToolCall[];
+  permission: PermissionRequest | null;
+  error: string | null;
+  checkpoint: Checkpoint;
+  usage: Usage | null;
+  context_tokens: number | null;
+  started_at: number;
+  seconds: number | null;
+}
+
+/** One conversation with Claude about this notebook, as the panel lists it. */
+export interface ChatInfo {
+  id: string;
+  /** The first question, cut short; empty until one is asked. */
+  title: string;
+  /** Unix seconds. */
+  updated_at: number;
+  turns: number;
+}
+
+export interface AgentState {
+  available: boolean;
+  reason: string | null;
+  mode: PermissionMode;
+  /** The model id the CLI reported; the chosen name until the next turn. */
+  model: string | null;
+  /** What the user chose (a CLI alias or id); null = the default of their Claude Code. */
+  model_choice: string | null;
+  login: string | null;
+  busy: boolean;
+  context_used: number | null;
+  context_max: number | null;
+  session_turns: number;
+  /** The id of the open chat: the turns of the state are its turns. */
+  chat: string | null;
+  /** Every chat with a turn, and the open one. */
+  chats: ChatInfo[];
+}
+
+export interface ContextSection {
+  key: string;
+  title: string;
+  tokens: number;
+  text: string;
+}
+
+export interface ContextReport {
+  turn: string;
+  mode: "full" | "delta";
+  sections: ContextSection[];
+  tokens: number;
+  budget: number;
+}
+
+// ---------------------------------------------------------------- browser -> server
+
+export type ClientMessage =
+  | { t: "op"; id: string; ops: ClientOp[]; base: Record<string, number> }
+  | { t: "lease"; cell: string; held: boolean }
+  | { t: "exec"; cells: string[] }
+  | { t: "kernel"; action: "start" | "interrupt" | "restart" }
+  | { t: "save"; overwrite: boolean }
+  | { t: "reload" }
+  | { t: "agent.ask"; cell: string | null; prompt: string; attachments?: Attachment[] }
+  | { t: "agent.interrupt" }
+  | { t: "agent.permission"; request: string; allow: boolean; message: string | null }
+  | { t: "agent.mode"; mode: PermissionMode }
+  | { t: "agent.model"; model: string | null }
+  | { t: "agent.new" }
+  | { t: "agent.chat"; chat: string }
+  | { t: "checkpoint"; turn: string; action: "keep" | "undo"; cells: string[] | null; force: boolean };
+
+// ---------------------------------------------------------------- server -> browser
+
+export interface Snapshot {
+  t: "snapshot";
+  conn: string;
+  rev: number;
+  path: string;
+  cells: Cell[];
+  runtime: Runtime;
+  agent: AgentState;
+  turns: Turn[];
+}
+
+export interface OpsMessage {
+  t: "ops";
+  rev: number;
+  origin: "user" | "agent" | "kernel" | "system";
+  actor: string | null;
+  ack: string | null;
+  ops: Op[];
+}
+
+export interface RejectMessage {
+  t: "reject";
+  id: string;
+  reason: string;
+  cells: Cell[];
+}
+
+export type ServerMessage =
+  | Snapshot
+  | OpsMessage
+  | RejectMessage
+  | { t: "runtime"; runtime: Runtime }
+  | { t: "agent.state"; agent: AgentState }
+  | { t: "agent.turn"; turn: Turn }
+  | { t: "agent.turns"; turns: Turn[] }
+  | { t: "agent.delta"; turn: string; field: "answer" | "thinking"; text: string }
+  | { t: "agent.tool"; turn: string; call: ToolCall }
+  | { t: "context.report"; report: ContextReport }
+  | { t: "error"; message: string };
+
+// ---------------------------------------------------------------- HTTP
+
+export interface FileList {
+  root: string;
+  files: { path: string; modified: number }[];
+}

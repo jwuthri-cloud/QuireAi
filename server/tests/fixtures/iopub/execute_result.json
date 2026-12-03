@@ -1,0 +1,34 @@
+{
+ "code": "6 * 7",
+ "iopub": [
+  {
+   "msg_type": "status",
+   "content": {
+    "execution_state": "busy"
+   }
+  },
+  {
+   "msg_type": "execute_input",
+   "content": {
+    "code": "6 * 7",
+    "execution_count": 2
+   }
+  },
+  {
+   "msg_type": "execute_result",
+   "content": {
+    "data": {
+     "text/plain": "42"
+    },
+    "metadata": {},
+    "execution_count": 2
+   }
+  },
+  {
+   "msg_type": "status",
+   "content": {
+    "execution_state": "idle"
+   }
+  }
+ ]
+}
