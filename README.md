@@ -24,7 +24,11 @@ cd ../server && uv sync && uv run quire ../examples/demo.ipynb
 
 `quire [folder or notebook]` serves that folder on `127.0.0.1:8765` and prints a one-time login link.
 The kernel uses the nearest `.venv` above the notebook (it needs `ipykernel`), else Quire's own Python.
-Claude needs the `claude` command, signed in (`claude`, then `/login`).
+Claude needs the `claude` command, signed in (`claude`, then `/login`) or set up with workload identity
+federation. Quire uses whatever `claude -p` uses on that machine, and no API key.
+
+To use Quire on another machine, start it there with `--no-browser --port N`, forward the same port
+(`ssh -N -L N:127.0.0.1:N host`) and open the printed link. The port must be the same on both sides.
 
 Keys: `Shift+Enter` run, `Enter` edit, `Esc` command mode, `a`/`b` insert, `c` ask Claude here,
 `o` collapse or expand a question for Claude, `Cmd+K` ask in the panel, `Cmd+Shift+P` all commands.

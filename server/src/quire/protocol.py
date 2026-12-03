@@ -136,7 +136,9 @@ class AgentState(BaseModel):
     mode: PermissionMode = "ask"
     model: str | None = None  # the model id the CLI reported; the chosen name until the next turn
     model_choice: str | None = None  # what the user chose (a CLI alias or id); None = Claude Code's default
-    login: str | None = None  # the CLI's `apiKeySource`: "none" means the Claude Code login is used
+    login: str | None = (
+        None  # the CLI's `apiKeySource`: "none" = its own sign-in (login or federation), no API key
+    )
     busy: bool = False
     context_used: int | None = None
     context_max: int | None = None

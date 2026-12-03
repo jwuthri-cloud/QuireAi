@@ -11,7 +11,7 @@ import uvicorn
 import websockets
 
 from quire.app import create_app
-from quire.auth import COOKIE, Access
+from quire.auth import Access
 from quire.doc import ipynb
 from quire.doc.model import Cell, Notebook
 
@@ -72,7 +72,8 @@ async def test_login_cookie_guards_the_api(served):
     assert (await asyncio.to_thread(fetch, f"http://{base}/api/files"))[0] == 401
     assert (await asyncio.to_thread(fetch, f"http://{base}/api/login?token=wrong"))[0] == 401
     cookie = await login(base, access)
-    assert cookie.startswith(f"{COOKIE}=")
+    port = base.rsplit(":", 1)[1]
+    assert cookie.startswith(f"quire_session_{port}=")  # named after the port: see quire.auth
 
     status, _, text = await asyncio.to_thread(fetch, f"http://{base}/api/files", headers={"Cookie": cookie})
     listed = json.loads(text)

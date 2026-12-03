@@ -56,7 +56,9 @@ if TYPE_CHECKING:
 
 ROTATE_AT = 0.6  # start a new Claude session when its context window is this full
 TOOL_PREFIX = f"mcp__{SERVER}__"
-NO_CLAUDE = "The `claude` command was not found. Install Claude Code, sign in, then start Quire again."
+NO_CLAUDE = (
+    "The `claude` command was not found. Install Claude Code, set up its sign-in, then start Quire again."
+)
 BUSY = "Claude is working. Interrupt the turn first."
 READ_ONLY = (
     "The notebook is in read-only mode: you can read cells and variables but not edit or run anything. "
@@ -67,7 +69,11 @@ READ_ONLY = (
 def _with_fix(error: str) -> str:
     """Adds what to do to an error of the `claude` command that the user can fix."""
     if any(word in error.lower() for word in ("authenticate", "oauth", "log in", "login")):
-        return f"{error}\nFix: open a terminal, run `claude`, sign in with /login, then ask again."
+        return (
+            f"{error}\nFix: `claude` on this machine is not signed in. Run `claude` in a terminal and "
+            "sign in with /login. On a machine that uses workload identity federation instead of a login, "
+            "do not use /login: check that its identity token is fresh. Then ask again."
+        )
     return error
 
 

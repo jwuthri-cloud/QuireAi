@@ -18,7 +18,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
 from . import protocol as p
-from .auth import COOKIE, Access
+from .auth import Access
 from .doc import ipynb
 from .doc.model import Cell, Notebook
 from .hub import Agent, Connection, Hub, NotebookPathError, Room
@@ -78,7 +78,7 @@ def create_app(
             return PlainTextResponse("this link is no longer valid: start `quire` again", status_code=401)
         notebook = request.query_params.get("path")
         response = RedirectResponse("/" if notebook is None else f"/?path={quote(notebook, safe='')}")
-        response.set_cookie(COOKIE, session, httponly=True, samesite="strict")
+        response.set_cookie(access.cookie, session, httponly=True, samesite="strict")
         return response
 
     async def files(request: Request) -> Response:

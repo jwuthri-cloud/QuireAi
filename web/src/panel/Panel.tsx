@@ -17,7 +17,7 @@ import { Inspector } from "./Inspector";
 
 function sessionLine(agent: AgentState): string {
   const parts = [agent.model];
-  if (agent.login === "none") parts.push("Claude Code login");
+  if (agent.login === "none") parts.push("Claude Code sign-in");
   else if (agent.login !== null) parts.push(`key: ${agent.login}`);
   parts.push(agent.session_turns === 0 ? "new session" : `turn ${agent.session_turns} of this session`);
   return parts.filter((part) => part !== null).join(" · ");
@@ -103,7 +103,7 @@ export function Panel({ state, ui, composer, mentions }: PanelProps) {
         <span className="title">Claude</span>
         <ChatMenu agent={agent} session={sessionLine(agent)} />
         {agent.login !== null && agent.login !== "none" && (
-          <span className="pill pill--warn" title="Claude runs on an API key, not on your Claude Code login">
+          <span className="pill pill--warn" title="Claude runs on an API key, not on Claude Code's own sign-in">
             key: {agent.login}
           </span>
         )}
