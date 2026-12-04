@@ -1,4 +1,5 @@
 from quire.context.graph import RunGraph, names_bound, names_used
+from quire.context.inventory import SVG_TOKENS, output_text
 from quire.context.ledger import Ledger
 from quire.context.packet import BUDGET, PacketInput, build, mentions
 from quire.context.tokens import clip, estimate
@@ -198,3 +199,38 @@ def test_without_a_kernel_the_packet_says_so():
         packet_input(cells(), variables=None, fingerprints=None, kernel="not started"), Ledger()
     )
     assert "Kernel: not started." in text and "The kernel is not running, so there are no variables." in text
+
+
+def test_an_image_that_is_only_svg_is_given_as_its_source_where_asked():
+    svg = '<svg xmlns="http://www.w3.org/2000/svg"><rect width="2" height="2"/></svg>'
+    output = {
+        "output_type": "display_data",
+        "data": {"image/svg+xml": svg, "text/plain": "<SVG>"},
+        "metadata": {},
+    }
+    assert output_text(output) == "<SVG>\n[image/svg+xml: call read_output to look at it]"
+    assert output_text(output, svg_source=True) == (
+        f"<SVG>\n[image/svg+xml, as its source: you cannot look at it]\n{svg}"
+    )
+    # nbformat may store the source as a list of lines
+    lines = {
+        "output_type": "display_data",
+        "data": {"image/svg+xml": ["<svg>\n", "</svg>\n"]},
+        "metadata": {},
+    }
+    assert output_text(lines, svg_source=True).endswith("]\n<svg>\n</svg>")
+    # with a PNG of the same image, Claude looks at the PNG
+    both = {
+        "output_type": "display_data",
+        "data": {"image/png": "AAAA", "image/svg+xml": svg},
+        "metadata": {},
+    }
+    assert output_text(both, svg_source=True) == "[image/png, image/svg+xml: call read_output to look at it]"
+
+
+def test_a_long_svg_source_is_cut():
+    svg = "<svg>" + '<path d="M0 0L1 1"/>' * 2000 + "</svg>"
+    output = {"output_type": "display_data", "data": {"image/svg+xml": svg}, "metadata": {}}
+    text = output_text(output, svg_source=True)
+    assert estimate(text) < SVG_TOKENS + 100
+    assert "display it as PNG as well" in text and text.endswith("</svg>")

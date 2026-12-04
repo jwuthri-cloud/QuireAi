@@ -8,6 +8,8 @@ from .tokens import clip
 
 _ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
 IMAGE_TYPES = ("image/png", "image/jpeg")
+SVG = "image/svg+xml"
+SVG_TOKENS = 2000  # the source of one SVG image in a tool result
 
 
 def text_of(value: Any) -> str:
@@ -38,7 +40,7 @@ def describe_output(output: dict[str, Any]) -> str:
     if kind == "error":
         return f"error {output.get('ename', '')}: {first_line(str(output.get('evalue', '')), 80)}"
     data = output.get("data", {})
-    if any(mime in data for mime in IMAGE_TYPES) or "image/svg+xml" in data:
+    if any(mime in data for mime in (*IMAGE_TYPES, SVG)):
         return "image"
     if "<table" in text_of(data.get("text/html", "")):
         return "table"
@@ -74,8 +76,12 @@ def cell_line(position: int, cell: Cell, *, width: int, asking: bool, stale: boo
     return line
 
 
-def output_text(output: dict[str, Any]) -> str:
-    """Everything readable in one output. Images are named, not included."""
+def output_text(output: dict[str, Any], *, svg_source: bool = False) -> str:
+    """Everything readable in one output. Images are named, not included.
+
+    With `svg_source`, an image that exists only as SVG is given as its source. Claude gets PNG and JPEG
+    as pictures (`images_of`), and an SVG it can only read.
+    """
     kind = output["output_type"]
     if kind == "stream":
         return plain(output.get("text", ""))
@@ -88,8 +94,11 @@ def output_text(output: dict[str, Any]) -> str:
         parts.append(text_of(data["text/plain"]))
     elif "text/markdown" in data:
         parts.append(text_of(data["text/markdown"]))
-    images = [mime for mime in (*IMAGE_TYPES, "image/svg+xml") if mime in data]
-    if images:
+    images = [mime for mime in (*IMAGE_TYPES, SVG) if mime in data]
+    if svg_source and images == [SVG]:
+        source = clip(text_of(data[SVG]).strip(), SVG_TOKENS, "To look at a plot, display it as PNG as well.")
+        parts.append(f"[{SVG}, as its source: you cannot look at it]\n{source}")
+    elif images:
         parts.append(f"[{', '.join(images)}: call read_output to look at it]")
     return "\n".join(parts) or f"[{', '.join(data) or 'empty'}]"
 

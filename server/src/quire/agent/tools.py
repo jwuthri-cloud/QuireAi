@@ -277,7 +277,7 @@ class NotebookTools:
 
     def _outputs(self, head: str, outputs: list[dict[str, Any]], more: str, cell: str | None) -> ToolResult:
         holder = Cell(kind="code", outputs=outputs)
-        text = "\n".join(output_text(output) for output in outputs).rstrip() or "(no output)"
+        text = "\n".join(output_text(output, svg_source=True) for output in outputs).rstrip() or "(no output)"
         return ToolResult(
             f"{head}\n{clip(text, TOOL_TOKENS, more)}", images=images_of(holder)[:MAX_IMAGES], cell=cell
         )

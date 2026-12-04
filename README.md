@@ -147,6 +147,9 @@ are interactive, and a ```` ```mermaid ```` block in a text cell or in an answer
 diagram. HTML with scripts, Plotly and Mermaid each run in a sandboxed frame: a notebook from disk is not
 trusted, and what it draws cannot reach the page or the API.
 
+Claude looks at PNG and JPEG outputs as pictures. An image that exists only as SVG it reads as source
+text, so for a plot Claude should look at, keep PNG on (the default of matplotlib).
+
 ### Themes
 
 The palette button in the top bar lists the themes; the command palette has them too ("Theme: ..."). Two

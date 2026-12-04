@@ -8,6 +8,7 @@ import pytest
 from quire import protocol as p
 from quire.agent.prompt import SYSTEM_PROMPT, PromptStore
 from quire.agent.session import NotebookAgent
+from quire.agent.tools import NotebookTools
 from quire.doc import ipynb
 from quire.doc.model import Cell, Notebook
 from quire.doc.ops import CellMeta, CellSource
@@ -398,4 +399,25 @@ async def test_without_the_claude_command_the_ui_is_told_why(tmp_path):
     assert drain(tab)[0]["agent"]["available"] is False
     await room.handle(tab, p.AskMessage(prompt="hello"))
     assert "`claude` command was not found" in drain(tab)[-1]["message"] and room.agent.turns == []
+    await hub.close()
+
+
+async def test_read_output_gives_an_svg_image_as_its_source(tmp_path):
+    svg = '<svg xmlns="http://www.w3.org/2000/svg"><circle r="4"/></svg>'
+    draw = f"from IPython.display import SVG\nSVG({svg!r})"
+    ipynb.write(tmp_path / "nb.ipynb", Notebook(cells=[Cell(id="draw", kind="code", source=draw)]), None)
+    hub, room, tab, claude = open_room(tmp_path, [])
+    await asyncio.gather(*await room.run_cells(["draw"]))
+    tools = NotebookTools(room)
+
+    seen = await tools.call("read_output", {"cell": "draw"})
+    assert not seen.error and seen.images == []  # nothing to look at: Claude takes PNG and JPEG only
+    assert "[image/svg+xml, as its source: you cannot look at it]" in seen.text
+    assert '<circle r="4"/>' in seen.text
+
+    listed = await tools.call("read_cell", {"cell": "draw"})  # the cell in full names the image only
+    assert (
+        "[image/svg+xml: call read_output to look at it]" in listed.text
+        and "<circle" not in listed.text.split("Output:")[1]
+    )
     await hub.close()
