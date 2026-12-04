@@ -47,7 +47,7 @@ from ..doc.checkpoint import TurnCheckpoint
 from ..doc.ops import CellMeta
 from ..kernel.session import EvaluationError, KernelBusy, KernelDied
 from .attachments import AttachmentError, to_blocks
-from .prompt import PROMPT_VERSION, SYSTEM_PROMPT
+from .prompt import PromptStore, version_of
 from .sidecar import SavedChat, SavedLedger, SavedState, Sidecar, new_chat_id, title_of
 from .tools import KINDS, SERVER, NotebookTools, ToolError, ToolResult, sdk_server
 
@@ -90,12 +90,15 @@ class NotebookAgent:
         cli_path: str | None,
         model: str | None,
         folder: Path,
+        prompts: PromptStore,
         connect: Callable[[ClaudeAgentOptions], Any] = ClaudeSDKClient,
     ) -> None:
         self.room = room
         self.state = p.AgentState(available=cli_path is not None, reason=None if cli_path else NO_CLAUDE)
         self.turns: list[p.Turn] = []
         self._cli_path = cli_path
+        self._prompts = prompts
+        self._prompt = prompts.text()  # the system prompt of this chat's Claude session
         self._model = model  # in use: `--model`, else the choice below
         self._picked: str | None = None  # the model chosen in the UI; kept in the sidecar
         self._connect = connect
@@ -138,7 +141,7 @@ class NotebookAgent:
         """Opens a new, empty chat. It is listed at once, and saved with its first turn."""
         info = p.ChatInfo(id=new_chat_id(), updated_at=time.time())
         self.state.chats.append(info)
-        self._enter(info.id, SavedChat(prompt_version=PROMPT_VERSION))
+        self._enter(info.id, SavedChat(prompt_version=version_of(self._prompts.text())))
 
     def _enter(self, chat_id: str, chat: SavedChat) -> None:
         for turn in chat.turns:
@@ -152,7 +155,8 @@ class NotebookAgent:
         self.state.chat = chat_id
         self.state.context_used = None
         # A session made with another system prompt is not resumed: the chat goes on in a new one.
-        resume = chat.prompt_version == PROMPT_VERSION and chat.session_id is not None
+        self._prompt = self._prompts.text()
+        resume = chat.prompt_version == version_of(self._prompt) and chat.session_id is not None
         self._session_id = chat.session_id if resume else None
         self.state.session_turns = chat.session_turns if resume else 0
         ledger = chat.ledger if resume else SavedLedger()
@@ -170,7 +174,7 @@ class NotebookAgent:
             self._sidecar.save_chat(
                 self._info().id,
                 SavedChat(
-                    prompt_version=PROMPT_VERSION,
+                    prompt_version=version_of(self._prompt),
                     session_id=self._session_id,
                     session_turns=self.state.session_turns,
                     ledger=SavedLedger(primed=ledger.primed, cells=ledger.cells, variables=ledger.variables),
@@ -361,6 +365,17 @@ class NotebookAgent:
             self._save()
 
     async def _converse(self, turn: p.Turn) -> None:
+        prompt = self._prompts.text()
+        if prompt != self._prompt:
+            # The user edited the system prompt. A session keeps the prompt it started with, so this chat
+            # goes on in a new one.
+            if self._session_id is not None:
+                self.room.notice(
+                    "The system prompt changed: Claude starts a fresh session here. "
+                    "It gets the whole notebook again, but not the earlier talk."
+                )
+            await self._forget_session()
+            self._prompt = prompt
         used, limit = self.state.context_used, self.state.context_max
         if used and limit and used / limit >= ROTATE_AT:
             await self._forget_session()
@@ -434,7 +449,7 @@ class NotebookAgent:
             options = ClaudeAgentOptions(
                 cli_path=self._cli_path,
                 model=self._model,
-                system_prompt=SYSTEM_PROMPT,
+                system_prompt=self._prompt,
                 tools=[],  # no built-in tools: no files, no shell
                 mcp_servers={SERVER: sdk_server(self._call_tool)},
                 strict_mcp_config=True,  # none of the user's own MCP servers

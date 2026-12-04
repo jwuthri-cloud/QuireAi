@@ -152,6 +152,11 @@ export const COMMANDS: readonly Command[] = [
   { id: "claude.focus", title: "Ask Claude in the side panel", keys: "⌘K", run: (ctx) => ctx.focusComposer() },
   { id: "claude.interrupt", title: "Stop Claude", run: (ctx) => ctx.client.interruptAgent() },
   { id: "claude.new-chat", title: "Start a new chat with Claude", run: (ctx) => ctx.client.newChat() },
+  {
+    id: "claude.prompt",
+    title: "Show or edit Claude's system prompt",
+    run: (ctx) => ctx.actions.setPromptEditor(true),
+  },
   { id: "claude.mode-read", title: "Claude may: read only", run: (ctx) => ctx.client.setMode("read") },
   { id: "claude.mode-ask", title: "Claude may: edit and run after asking", run: (ctx) => ctx.client.setMode("ask") },
   { id: "claude.mode-auto", title: "Claude may: edit and run without asking", run: (ctx) => ctx.client.setMode("auto") },

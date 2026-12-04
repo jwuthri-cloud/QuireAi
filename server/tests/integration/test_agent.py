@@ -6,6 +6,7 @@ import base64
 import pytest
 
 from quire import protocol as p
+from quire.agent.prompt import SYSTEM_PROMPT, PromptStore
 from quire.agent.session import NotebookAgent
 from quire.doc import ipynb
 from quire.doc.model import Cell, Notebook
@@ -27,7 +28,14 @@ def open_room(tmp_path, scripts, *, cli_path="/fake/claude"):
     claude = FakeClaude(scripts)
 
     def make_agent(room):
-        agent = NotebookAgent(room, cli_path=cli_path, model=None, folder=tmp_path / "state", connect=claude)
+        agent = NotebookAgent(
+            room,
+            cli_path=cli_path,
+            model=None,
+            folder=tmp_path / "state",
+            prompts=PromptStore(tmp_path / "system_prompt.md"),
+            connect=claude,
+        )
         claude.agent = agent
         return agent
 
@@ -341,6 +349,49 @@ async def test_attached_files_go_to_claude_with_the_panel_message(tmp_path):
     assert "model.bin is not an image" in drain(tab)[-1]["message"] and len(room.agent.turns) == 1
     await room.handle(tab, p.AskMessage(cell="ask", attachments=files))  # a cell's question takes no files
     assert (await settle(room)).attachments == [] and isinstance(claude.contents[1], str)
+    await hub.close()
+
+
+async def test_after_a_system_prompt_edit_the_chat_goes_on_in_a_new_claude_session(tmp_path):
+    hub, room, tab, claude = open_room(tmp_path, [[("text", "one")], [("text", "deux")], [("text", "trois")]])
+    prompts = PromptStore(tmp_path / "system_prompt.md")  # the file the agent reads
+    await room.handle(tab, p.AskMessage(prompt="first"))
+    await settle(room)
+    assert claude.options.system_prompt == SYSTEM_PROMPT and claude.connects == 1
+    drain(tab)
+
+    prompts.save("Answer in French.")
+    await room.handle(tab, p.AskMessage(prompt="second"))
+    await settle(room)
+    # A session keeps its first prompt, so the old one is not resumed: Claude gets the whole notebook again.
+    assert (claude.options.system_prompt, claude.options.resume, claude.connects) == (
+        "Answer in French.",
+        None,
+        2,
+    )
+    assert claude.prompts[1].startswith('<notebook-context mode="full">')
+    assert any("system prompt changed" in m.get("message", "") for m in drain(tab))
+    assert [turn.answer for turn in room.agent.turns] == ["one", "deux"]  # the chat itself goes on
+
+    await room.handle(tab, p.AskMessage(prompt="third"))
+    await settle(room)
+    assert claude.connects == 2  # the prompt did not change: the same client, the same session
+    assert not any("system prompt changed" in m.get("message", "") for m in drain(tab))
+    await hub.close()
+
+    # After a restart the session made under the user's prompt is resumed, as long as the prompt is the same.
+    hub, room, tab, claude = open_room(tmp_path, [[("text", "quatre")]])
+    await room.handle(tab, p.AskMessage(prompt="fourth"))
+    await settle(room)
+    assert (claude.options.system_prompt, claude.options.resume) == ("Answer in French.", "session-1")
+    await hub.close()
+
+    prompts.reset()
+    hub, room, tab, claude = open_room(tmp_path, [[("text", "five")]])
+    assert room.agent.state.session_turns == 0  # that session was made under another prompt
+    await room.handle(tab, p.AskMessage(prompt="fifth"))
+    await settle(room)
+    assert (claude.options.system_prompt, claude.options.resume) == (SYSTEM_PROMPT, None)
     await hub.close()
 
 

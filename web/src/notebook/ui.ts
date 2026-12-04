@@ -11,6 +11,8 @@ export interface UiState {
   /** Where the click that started editing landed: the cursor goes there. */
   focusPoint: Point | null;
   palette: boolean;
+  /** The system prompt editor is open. */
+  prompt: boolean;
   panel: boolean;
   /** The terminal drawer is shown. Its shell runs on the server whether it is shown or not. */
   terminal: boolean;
@@ -24,6 +26,7 @@ export type UiEvent =
   | { type: "command" }
   | { type: "blurred"; id: string }
   | { type: "palette"; open: boolean }
+  | { type: "prompt"; open: boolean }
   | { type: "panel"; open: boolean }
   | { type: "terminal"; open: boolean }
   | { type: "inspect"; turn: string | null };
@@ -33,6 +36,7 @@ export const INITIAL_UI: UiState = {
   mode: "command",
   focusPoint: null,
   palette: false,
+  prompt: false,
   panel: true,
   terminal: false,
   inspector: null,
@@ -54,6 +58,8 @@ export function reduceUi(state: UiState, event: UiEvent): UiState {
       return { ...state, mode: "command", focusPoint: null };
     case "palette":
       return { ...state, palette: event.open };
+    case "prompt":
+      return { ...state, prompt: event.open };
     case "panel":
       return { ...state, panel: event.open };
     case "terminal":
@@ -71,6 +77,7 @@ export interface UiActions {
   blurred(id: string): void;
   inspect(turn: string | null): void;
   setPalette(open: boolean): void;
+  setPromptEditor(open: boolean): void;
   /** Runs a command by id, as the keyboard and the palette do. With `cell`, on that cell instead of the selection. */
   run(command: string, cell?: string): void;
 }

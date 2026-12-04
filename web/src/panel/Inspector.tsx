@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { formatTokens } from "../lib/format";
+import { useUiActions } from "../notebook/ui";
 import type { ContextReport, ContextSection, Usage } from "../protocol/types";
 
 function SectionRow({ section, budget }: { section: ContextSection; budget: number }) {
@@ -34,6 +35,7 @@ interface InspectorProps {
 }
 
 export function Inspector({ report, usage, startOpen }: InspectorProps) {
+  const actions = useUiActions();
   const [open, setOpen] = useState(startOpen);
   const root = useRef<HTMLDetailsElement>(null);
 
@@ -57,6 +59,13 @@ export function Inspector({ report, usage, startOpen }: InspectorProps) {
         {report.sections.map((section) => (
           <SectionRow key={section.key} section={section} budget={report.budget} />
         ))}
+      </div>
+      <div className="exact">
+        Claude also gets the{" "}
+        <button className="ctx-link" onClick={() => actions.setPromptEditor(true)}>
+          system prompt
+        </button>
+        , the same for every question.
       </div>
       {usage !== null && (
         <div className="exact">

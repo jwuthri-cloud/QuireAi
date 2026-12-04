@@ -1,9 +1,10 @@
 /** The chats of this notebook: the open one names the button; the menu opens an earlier one or a new one. */
 
-import { ChevronDown, SquarePen } from "lucide-react";
+import { ChevronDown, ScrollText, SquarePen } from "lucide-react";
 import { useRef, useState } from "react";
 import { formatAgo, plural } from "../lib/format";
 import { useDismiss } from "../lib/useDismiss";
+import { useUiActions } from "../notebook/ui";
 import type { AgentState } from "../protocol/types";
 import { useClient } from "../sync/store";
 
@@ -15,6 +16,7 @@ interface ChatMenuProps {
 
 export function ChatMenu({ agent, session }: ChatMenuProps) {
   const client = useClient();
+  const actions = useUiActions();
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   useDismiss(open, setOpen, root);
@@ -61,6 +63,10 @@ export function ChatMenu({ agent, session }: ChatMenuProps) {
           ))}
           {asked.length === 0 && <p className="chat-note">No chats yet. Ask something below.</p>}
           {agent.busy && <p className="chat-note">Claude is working: other chats open after this turn.</p>}
+          <button role="menuitem" className="chat-new" onClick={() => act(() => actions.setPromptEditor(true))}>
+            <ScrollText />
+            System prompt
+          </button>
           <p className="chat-note chat-note--session">{session}</p>
         </div>
       )}

@@ -8,6 +8,7 @@ from urllib.parse import quote
 
 import uvicorn
 
+from .agent.prompt import PromptStore
 from .agent.session import NotebookAgent
 from .agent.sidecar import folder_for
 from .app import create_app
@@ -36,11 +37,15 @@ def main() -> None:
 
     claude = shutil.which("claude")
 
+    prompts = PromptStore(Path.home() / ".quire" / "system_prompt.md")
+
     def make_agent(room: Room) -> NotebookAgent:
-        return NotebookAgent(room, cli_path=claude, model=args.model, folder=folder_for(room.path))
+        return NotebookAgent(
+            room, cli_path=claude, model=args.model, folder=folder_for(room.path), prompts=prompts
+        )
 
     access = Access(args.port, DEV_ORIGINS if args.dev else ())
-    app = create_app(root, access, make_agent, None if args.dev else WEB_DIST)
+    app = create_app(root, access, make_agent, None if args.dev else WEB_DIST, prompts)
     front = DEV_ORIGINS[0] if args.dev else f"http://127.0.0.1:{args.port}"
     link = f"{front}/api/login?token={access.token}"
     if notebook is not None:

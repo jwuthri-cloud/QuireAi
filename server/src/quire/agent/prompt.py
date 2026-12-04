@@ -1,10 +1,16 @@
-"""The system prompt of the notebook agent.
+"""The system prompt of the notebook agent: the built-in text, and the user's own version of it.
 
-Bump PROMPT_VERSION when the prompt or the tool set changes in a way an old session would not
-understand: a saved session with another version is not resumed.
+A Claude session keeps the system prompt it started with, also when it is resumed with another one
+(measured with Claude Code 2.1.311). So a session is only resumed under the prompt it was made with:
+`version_of` names that prompt. Bump PROMPT_VERSION when the built-in prompt or the tool set changes in a
+way an old session would not understand.
 """
 
+import hashlib
+from pathlib import Path
+
 PROMPT_VERSION = "1"
+MAX_PROMPT_CHARS = 40_000  # the prompt goes with every question: this is about 11,000 tokens
 
 SYSTEM_PROMPT = """\
 You are Claude, working inside Quire, a notebook app. The user writes Python in cells and runs them in \
@@ -50,3 +56,50 @@ numbers you actually read from the kernel, and say plainly when you did not chec
 repeat cell contents back to them, and do not paste large code into the answer when you can put it in \
 a cell. If the kernel is not running or a variable does not exist, say what they need to run first.\
 """
+
+
+def version_of(prompt: str) -> str:
+    """Names a system prompt: sessions made under another name are not resumed."""
+    if prompt == SYSTEM_PROMPT:
+        return PROMPT_VERSION
+    return f"own-{hashlib.sha256(prompt.encode()).hexdigest()[:16]}"
+
+
+class PromptStore:
+    """The system prompt in use: the user's own text when they saved one, else the built-in one.
+
+    One file for the whole computer, so Claude gets the same prompt in every notebook. After an edit each
+    chat goes on in a new Claude session, from its next turn.
+    """
+
+    def __init__(self, file: Path) -> None:
+        self._file = file
+
+    @property
+    def custom(self) -> bool:
+        return self._file.exists()
+
+    def text(self) -> str:
+        try:
+            return self._file.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            return SYSTEM_PROMPT
+
+    def save(self, text: str) -> None:
+        """Keeps the user's text. Saving the built-in text again is the same as `reset`."""
+        if not text.strip():
+            raise ValueError("The system prompt is empty. Write one, or use the built-in text.")
+        if len(text) > MAX_PROMPT_CHARS:
+            raise ValueError(
+                f"The system prompt is {len(text):,} characters; the limit is {MAX_PROMPT_CHARS:,}."
+            )
+        if text == SYSTEM_PROMPT:
+            self.reset()
+            return
+        self._file.parent.mkdir(parents=True, exist_ok=True)
+        temporary = self._file.with_suffix(".tmp")
+        temporary.write_text(text, encoding="utf-8")
+        temporary.replace(self._file)
+
+    def reset(self) -> None:
+        self._file.unlink(missing_ok=True)

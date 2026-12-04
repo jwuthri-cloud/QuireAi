@@ -18,6 +18,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
 from . import protocol as p
+from .agent.prompt import SYSTEM_PROMPT, PromptStore
 from .auth import Access
 from .doc import ipynb
 from .doc.model import Cell, Notebook
@@ -63,7 +64,11 @@ def list_notebooks(root: Path) -> list[dict[str, object]]:
 
 
 def create_app(
-    root: Path, access: Access, make_agent: Callable[[Room], Agent], web_dist: Path | None
+    root: Path,
+    access: Access,
+    make_agent: Callable[[Room], Agent],
+    web_dist: Path | None,
+    prompts: PromptStore,
 ) -> Starlette:
     hub = Hub(root, make_agent)
     terminals = Terminals()
@@ -103,6 +108,21 @@ def create_app(
         path.parent.mkdir(parents=True, exist_ok=True)
         ipynb.write(path, Notebook(cells=[Cell(kind="code")]), None)
         return JSONResponse({"path": str(path.relative_to(hub.root))}, status_code=201)
+
+    async def system_prompt(request: Request) -> Response:
+        """GET: the system prompt in use, and the built-in one. PUT {"text"}: keep the user's own text."""
+        denied = refused(request)
+        if denied is not None:
+            return denied
+        if request.method == "PUT":
+            try:
+                text = (await request.json())["text"]
+                if not isinstance(text, str):
+                    raise ValueError('"text" must be a string.')
+                prompts.save(text)
+            except (ValueError, KeyError, TypeError) as error:  # ValueError: bad JSON, or a refused prompt
+                return PlainTextResponse(str(error), status_code=400)
+        return JSONResponse({"text": prompts.text(), "custom": prompts.custom, "builtin": SYSTEM_PROMPT})
 
     async def socket(websocket: WebSocket) -> None:
         if not (access.origin_ok(websocket.headers) and access.logged_in(websocket.cookies)):
@@ -216,6 +236,7 @@ def create_app(
         Route("/api/login", login),
         Route("/api/files", files),
         Route("/api/notebooks", create_notebook, methods=["POST"]),
+        Route("/api/prompt", system_prompt, methods=["GET", "PUT"]),
         WebSocketRoute("/ws", socket),
         WebSocketRoute("/terminal", terminal),
     ]

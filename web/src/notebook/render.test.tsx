@@ -89,6 +89,7 @@ const ACTIONS: UiActions = {
   blurred() {},
   inspect() {},
   setPalette() {},
+  setPromptEditor() {},
   run() {},
 };
 
@@ -208,6 +209,7 @@ describe("Panel", () => {
     const html = render({ ...INITIAL_UI, inspector: "t1" }, "panel");
     expect(html).toContain("cell 4");
     expect(html).toContain("Context sent · changes only");
+    expect(html).toContain('<button class="ctx-link">system prompt</button>'); // the way to the prompt editor
     expect(html).toContain("3.4k of 6k");
     expect(html).toContain("ctx-row is-delta");
     expect(html).toContain("msg-user");

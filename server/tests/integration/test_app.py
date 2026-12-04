@@ -10,6 +10,7 @@ import pytest
 import uvicorn
 import websockets
 
+from quire.agent.prompt import SYSTEM_PROMPT, PromptStore
 from quire.app import create_app
 from quire.auth import Access
 from quire.doc import ipynb
@@ -29,10 +30,12 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def fetch(url: str, *, headers: dict[str, str] | None = None, body: dict | None = None):
+def fetch(
+    url: str, *, headers: dict[str, str] | None = None, body: dict | None = None, method: str | None = None
+):
     """(status, headers, text) without following redirects."""
     data = None if body is None else json.dumps(body).encode()
-    request = urllib.request.Request(url, data=data, headers=headers or {})
+    request = urllib.request.Request(url, data=data, headers=headers or {}, method=method)
     try:
         with urllib.request.build_opener(NoRedirect).open(request, timeout=10) as response:
             return response.status, response.headers, response.read().decode()
@@ -47,7 +50,13 @@ async def served(tmp_path):
     ipynb.write(tmp_path / ".venv" / "hidden.ipynb", Notebook(cells=[]), None)
     port = free_port()
     access = Access(port)
-    app = create_app(tmp_path, access, lambda room: QuietAgent(), None)
+    app = create_app(
+        tmp_path,
+        access,
+        lambda room: QuietAgent(),
+        None,
+        PromptStore(tmp_path / ".quire" / "system_prompt.md"),
+    )
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
     task = asyncio.create_task(server.serve())
     while not server.started:
@@ -187,3 +196,33 @@ async def test_terminal_is_a_shell_in_the_notebooks_folder_that_outlives_the_pag
             while isinstance(frame := await page.recv(), bytes):
                 pass
         assert json.loads(frame)["t"] == "exit"
+
+
+async def test_the_system_prompt_can_be_read_changed_and_set_back(served):
+    base, access, root = served
+    url = f"http://{base}/api/prompt"
+    file = root / ".quire" / "system_prompt.md"
+    assert (await asyncio.to_thread(fetch, url))[0] == 401
+    cookie = {"Cookie": await login(base, access)}
+
+    async def call(body: dict | None = None, headers: dict[str, str] = cookie):
+        method = None if body is None else "PUT"
+        status, _, text = await asyncio.to_thread(fetch, url, headers=headers, body=body, method=method)
+        return status, json.loads(text) if status == 200 else text
+
+    built_in = {"text": SYSTEM_PROMPT, "custom": False, "builtin": SYSTEM_PROMPT}
+    mine = {"text": "Be brief.", "custom": True, "builtin": SYSTEM_PROMPT}
+    assert await call() == (200, built_in)
+    assert await call({"text": "Be brief."}) == (200, mine)
+    assert file.read_text() == "Be brief."
+
+    status, why = await call({"text": "  "})
+    assert status == 400 and "empty" in why
+    status, why = await call({"text": 7})
+    assert status == 400 and "string" in why
+    status, _ = await call({"text": "x"}, {**cookie, "Origin": "http://evil.example"})
+    assert status == 403
+    assert await call() == (200, mine)  # none of these changed it
+
+    assert await call({"text": SYSTEM_PROMPT}) == (200, built_in)  # the built-in text again: no copy is kept
+    assert not file.exists()

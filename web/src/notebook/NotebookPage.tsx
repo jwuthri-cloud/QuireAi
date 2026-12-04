@@ -2,6 +2,7 @@
 
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef } from "react";
 import { Palette } from "../commands/Palette";
+import { PromptEditor } from "../panel/PromptEditor";
 import { execute } from "../commands/commands";
 import type { EditorHandle } from "../editor/CodeEditor";
 import type { MentionData } from "../editor/mentions";
@@ -106,6 +107,7 @@ export function NotebookPage({ path }: { path: string }) {
       blurred: (id) => dispatch({ type: "blurred", id }),
       inspect: (turn) => dispatch({ type: "inspect", turn }),
       setPalette: (open) => dispatch({ type: "palette", open }),
+      setPromptEditor: (open) => dispatch({ type: "prompt", open }),
       run(command, cell) {
         const { view: now, ui: current } = live.current;
         if (now.state === null) return;
@@ -170,7 +172,8 @@ export function NotebookPage({ path }: { path: string }) {
         actions.run(everywhere);
         return;
       }
-      if (live.current.ui.palette || !(event.target instanceof HTMLElement)) return;
+      const overlay = live.current.ui.palette || live.current.ui.prompt;
+      if (overlay || !(event.target instanceof HTMLElement)) return;
       // Typing in an editor or a field is not a command; Enter and Space on a control belong to it.
       if (event.target.closest(".cm-editor, input, textarea, select, [contenteditable='true'], [role='menu']")) return;
       if ((event.key === "Enter" || event.key === " ") && event.target.closest("button, a, summary")) return;
@@ -209,6 +212,7 @@ export function NotebookPage({ path }: { path: string }) {
             <Panel state={view.state} ui={ui} composer={composer} mentions={mentions} />
           </div>
           {ui.palette && <Palette />}
+          {ui.prompt && <PromptEditor />}
         </UiActionsContext>
       )}
       <Notices notices={view.notices} />

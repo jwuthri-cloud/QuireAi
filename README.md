@@ -134,6 +134,15 @@ A notebook can have many chats. The panel header names the open one; its menu re
 their timeline and Claude's memory. "New chat" in that menu, or `/clear`, starts a new chat. Chats live in
 `~/.quire/sessions/`, never in the notebook.
 
+### System prompt
+
+**System prompt** in the chat menu (also in the command palette, and linked from each turn's context box)
+shows the instructions Claude works under, and lets you change them. Your text is kept in
+`~/.quire/system_prompt.md` and counts for every notebook on the computer; saving the built-in text again
+removes the file. Claude Code keeps the prompt a session started with, so after a change each chat goes on
+in a fresh Claude session from its next question: Claude gets the whole notebook again, but not the
+earlier talk. Quire does not load `CLAUDE.md` or your Claude Code settings.
+
 ## Project layout
 
 ```

@@ -10,6 +10,7 @@ import shutil
 import pytest
 
 from quire import protocol as p
+from quire.agent.prompt import PromptStore
 from quire.agent.session import NotebookAgent
 from quire.doc import ipynb
 from quire.doc.model import Cell, Notebook
@@ -31,7 +32,13 @@ async def test_a_real_turn_reads_a_variable_and_proposes_a_cell(tmp_path):
     )
     hub = Hub(
         tmp_path,
-        lambda room: NotebookAgent(room, cli_path=claude, model="haiku", folder=tmp_path / "state"),
+        lambda room: NotebookAgent(
+            room,
+            cli_path=claude,
+            model="haiku",
+            folder=tmp_path / "state",
+            prompts=PromptStore(tmp_path / "system_prompt.md"),
+        ),
     )
     room = hub.room("nb.ipynb")
     tab = Connection()
