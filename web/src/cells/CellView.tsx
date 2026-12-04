@@ -16,6 +16,8 @@ export type CellMark = "running" | "queued" | "stale" | null;
 
 export interface CellViewProps {
   cell: Cell;
+  /** 1-based place in the notebook: `@3` in a prompt means the cell at position 3. */
+  position: number;
   /** Local text not yet on the server, if any. */
   draft: string | undefined;
   selected: boolean;
@@ -136,7 +138,7 @@ function Actions({ cell, mark, folded }: { cell: Cell; mark: CellMark; folded: b
 }
 
 export const CellView = memo(function CellView(props: CellViewProps) {
-  const { cell, draft, selected, editing, focusPoint, mark, proposal, proposalTurn } = props;
+  const { cell, position, draft, selected, editing, focusPoint, mark, proposal, proposalTurn } = props;
   const actions = useUiActions();
   const root = useRef<HTMLElement>(null);
   const source = draft ?? cell.source;
@@ -169,6 +171,9 @@ export const CellView = memo(function CellView(props: CellViewProps) {
         if (!selected) actions.select(cell.id);
       }}
     >
+      <span className="cell-pos" title={`Cell ${position}. In a question to Claude, @${position} points at it.`}>
+        @{position}
+      </span>
       <Gutter cell={cell} mark={mark} />
       <div className="cell-body">
         {proposal !== undefined && proposalTurn !== undefined && (

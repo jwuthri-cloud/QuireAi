@@ -92,6 +92,20 @@
   background: var(--focus);
 }
 
+/* the cell's place in the notebook, as it is written in a prompt: @3 */
+.cell-pos {
+  position: absolute;
+  left: 4px;
+  top: 19px;
+  font-family: var(--font-mono);
+  font-size: var(--t-xs);
+  color: var(--ink-4);
+  user-select: none;
+}
+.cell.is-selected .cell-pos,
+.cell:hover .cell-pos {
+  color: var(--ink-3);
+}
 .cell-gutter {
   padding: 13px 22px 0 0;
   text-align: right;

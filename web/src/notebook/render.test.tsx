@@ -179,6 +179,11 @@ describe("Notebook", () => {
     expect(folded.split('class="reply-open"').length - 1).toBe(1); // under q3 only: q1 and q2 have their follow-up
   });
 
+  it("shows each cell's place as it is written in a prompt", () => {
+    expect(html.split('class="cell-pos"').length - 1).toBe(8);
+    expect(html).toMatch(/class="cell-pos"[^>]*>@4<\/span>/);
+  });
+
   it("mounts an editor host only for the selected cell", () => {
     expect(html).not.toContain('class="editor"');
     const selected = render({ ...INITIAL_UI, selected: "out" }, "notebook");

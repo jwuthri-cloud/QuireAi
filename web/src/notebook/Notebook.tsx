@@ -109,6 +109,7 @@ export function Notebook({ state, drafts, ui, mentions }: NotebookProps) {
           <Fragment key={cell.id}>
             <CellView
               cell={cell}
+              position={index + 1}
               draft={drafts[cell.id]}
               selected={ui.selected === cell.id}
               editing={editing}
