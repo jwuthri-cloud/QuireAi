@@ -1,3 +1,4 @@
+import { parseSize } from "./Resizer";
 import { describe, expect, it } from "vitest";
 import { commandKey, globalKey } from "../notebook/keyboard";
 import { asText, pickMime, planHtml } from "../outputs/mime";
@@ -174,5 +175,18 @@ describe("library frames", () => {
     expect(body).toContain('"securityLevel":"strict"');
     expect(body).toContain('"theme":"dark"');
     expect(mermaidBody("graph TD", LIB, "light")).toContain('"theme":"default"');
+  });
+});
+
+describe("sizes kept in the browser", () => {
+  it("reads a stored size, and nothing from what is not a size", () => {
+    expect([parseSize("412.6"), parseSize("300")]).toEqual([413, 300]);
+    expect([parseSize(null), parseSize(""), parseSize("wide"), parseSize("0"), parseSize("-40")]).toEqual([
+      null,
+      null,
+      null,
+      null,
+      null,
+    ]);
   });
 });

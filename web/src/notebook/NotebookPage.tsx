@@ -1,11 +1,23 @@
 /** One open notebook: connects the sync client, owns the view state and the keyboard. */
 
-import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef } from "react";
+import {
+  type CSSProperties,
+  Suspense,
+  lazy,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
 import { Palette } from "../commands/Palette";
 import { PromptEditor } from "../panel/PromptEditor";
 import { execute } from "../commands/commands";
 import type { EditorHandle } from "../editor/CodeEditor";
 import type { MentionData } from "../editor/mentions";
+import { Resizer, rememberSize, storedSize } from "../lib/Resizer";
 import { Panel } from "../panel/Panel";
 import { NotebookClient } from "../sync/client";
 import type { NotebookState } from "../sync/reducer";
@@ -22,6 +34,8 @@ const TerminalPane = lazy(() => import("../terminal/TerminalPane"));
 
 const PANEL_KEY = "quire.panel";
 const TERMINAL_KEY = "quire.terminal";
+const PANEL_WIDTH_KEY = "quire.panel.width";
+const TERMINAL_HEIGHT_KEY = "quire.terminal.height";
 const CHORD_MS = 1000;
 const IS_MAC = navigator.userAgent.includes("Mac");
 
@@ -85,6 +99,22 @@ export function NotebookPage({ path }: { path: string }) {
   const view = useClientView(client);
   const [ui, dispatch] = useReducer(reduceUi, undefined, initialUi);
   const composer = useRef<EditorHandle>(null);
+  // Sizes the user dragged, in px; null = the size the style sheet gives.
+  const [panelWidth, setPanelWidth] = useState(() => storedSize(PANEL_WIDTH_KEY));
+  const [terminalHeight, setTerminalHeight] = useState(() => storedSize(TERMINAL_HEIGHT_KEY));
+  const resizePanel = (size: number | null) => {
+    setPanelWidth(size);
+    rememberSize(PANEL_WIDTH_KEY, size);
+  };
+  const resizeTerminal = (size: number | null) => {
+    setTerminalHeight(size);
+    rememberSize(TERMINAL_HEIGHT_KEY, size);
+  };
+  // The limits are in the style, not in the number: they then also hold when the window gets smaller.
+  const sizes = {
+    ...(panelWidth !== null && { "--panel-w": `clamp(280px, ${panelWidth}px, calc(100vw - 480px))` }),
+    ...(terminalHeight !== null && { "--terminal-h": `clamp(120px, ${terminalHeight}px, calc(100vh - 240px))` }),
+  } as CSSProperties;
   const live = useRef({ view, ui });
   useLayoutEffect(() => {
     live.current = { view, ui };
@@ -197,7 +227,7 @@ export function NotebookPage({ path }: { path: string }) {
         <Waiting failures={view.failures} />
       ) : (
         <UiActionsContext value={actions}>
-          <div className={ui.panel ? "app" : "app no-panel"}>
+          <div className={ui.panel ? "app" : "app no-panel"} style={sizes}>
             <TopBar state={view.state} connection={view.connection} ui={ui} />
             <Toolbar state={view.state} ui={ui} />
             <main className="sheet">
@@ -205,11 +235,27 @@ export function NotebookPage({ path }: { path: string }) {
               <Notebook state={view.state} drafts={view.drafts} ui={ui} mentions={mentions} />
             </main>
             {ui.terminal && (
-              <Suspense fallback={null}>
-                <TerminalPane path={path} onHide={() => actions.run("view.terminal")} />
-              </Suspense>
+              <>
+                <Suspense fallback={null}>
+                  <TerminalPane path={path} onHide={() => actions.run("view.terminal")} />
+                </Suspense>
+                <Resizer
+                  axis="y"
+                  label="Resize the terminal"
+                  measure={() => document.querySelector(".terminal")?.getBoundingClientRect().height ?? 0}
+                  sizeAt={(pointer) => window.innerHeight - pointer.clientY}
+                  onResize={resizeTerminal}
+                />
+              </>
             )}
             <Panel state={view.state} ui={ui} composer={composer} mentions={mentions} />
+            <Resizer
+              axis="x"
+              label="Resize the Claude panel"
+              measure={() => document.querySelector(".panel")?.getBoundingClientRect().width ?? 0}
+              sizeAt={(pointer) => window.innerWidth - pointer.clientX}
+              onResize={resizePanel}
+            />
           </div>
           {ui.palette && <Palette />}
           {ui.prompt && <PromptEditor />}

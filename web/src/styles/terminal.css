@@ -5,7 +5,7 @@
   grid-row: 4;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
-  height: 300px;
+  height: var(--terminal-h, 300px); /* --terminal-h: the height the user dragged it to */
   min-width: 0;
   border-top: 1px solid var(--line);
   background: var(--bg-2);

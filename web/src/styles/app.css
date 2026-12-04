@@ -4,8 +4,45 @@
 .app.no-panel {
   grid-template-columns: minmax(0, 1fr);
 }
-.app.no-panel .panel {
+.app.no-panel .panel,
+.app.no-panel .resizer--x {
   display: none;
+}
+/* drag strips: on the left edge of the Claude panel and on the top edge of the terminal */
+.resizer {
+  z-index: 2;
+  touch-action: none;
+  background: transparent;
+  transition: background var(--m-1);
+}
+.resizer:hover,
+.resizer.is-dragging,
+.resizer:focus-visible {
+  background: var(--focus-line);
+  outline: none;
+}
+.resizer--x {
+  grid-column: 2;
+  grid-row: 2 / -1;
+  justify-self: start;
+  width: 5px;
+  margin-left: -2px;
+  cursor: col-resize;
+}
+.resizer--y {
+  grid-column: 1;
+  grid-row: 4;
+  align-self: start;
+  height: 5px;
+  margin-top: -2px;
+  cursor: row-resize;
+}
+body.is-resizing {
+  user-select: none;
+}
+body.is-resizing iframe,
+body.is-resizing .terminal-host {
+  pointer-events: none;
 }
 a.wordmark {
   text-decoration: none;
@@ -882,7 +919,8 @@ button.ctx-row:hover {
   .app {
     grid-template-columns: minmax(0, 1fr);
   }
-  .panel {
+  .panel,
+  .resizer--x {
     display: none;
   }
 }
