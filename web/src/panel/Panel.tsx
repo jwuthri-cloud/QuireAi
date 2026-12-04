@@ -9,6 +9,7 @@ import { positions as cellPositions } from "../notebook/arms";
 import { type UiState, useUiActions } from "../notebook/ui";
 import type { AgentState, ContextReport, Turn } from "../protocol/types";
 import type { NotebookState } from "../sync/reducer";
+import { agentLabel } from "./backends";
 import { ChatMenu } from "./ChatMenu";
 import { Composer } from "./Composer";
 import { FileChip } from "./FileChip";
@@ -98,7 +99,7 @@ export function Panel({ state, ui, composer, mentions }: PanelProps) {
     <aside className="panel" aria-label="Claude">
       <div className="panel-head">
         <span className="spark">✦</span>
-        <span className="title">Claude</span>
+        <span className="title">{agentLabel(agent)}</span>
         <ChatMenu agent={agent} session={sessionLine(agent)} />
         {agent.login !== null && agent.login !== "none" && (
           <span className="pill pill--warn" title="Claude runs on an API key, not on Claude Code's own sign-in">

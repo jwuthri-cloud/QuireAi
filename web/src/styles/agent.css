@@ -545,6 +545,8 @@
 }
 
 .model-pick {
+  field-sizing: content; /* as wide as the choice on show, not as the longest option */
+  min-width: 0;
   height: 26px;
   max-width: 132px;
   padding: 0 4px;
@@ -555,6 +557,9 @@
   font: inherit;
   font-size: var(--t-sm);
   cursor: pointer;
+}
+.agent-pick {
+  flex-shrink: 0; /* the agent's name stays whole; a long model name gives way first */
 }
 .model-pick:hover:not(:disabled) {
   background: var(--surface-2);

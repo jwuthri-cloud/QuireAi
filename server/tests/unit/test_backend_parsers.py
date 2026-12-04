@@ -23,7 +23,7 @@ def spec():
 
 def test_a_codex_turn_without_a_login_ends_with_the_401_and_the_fix():
     messages = recorded("codex_app_server_not_logged_in.jsonl")
-    session = codex.CodexSession(spec(), "codex", ToolBridge(), None)
+    session = codex.CodexSession(spec(), "codex", ToolBridge())
     session._thread = next(m for m in messages if m.get("id") == 5)["result"]["thread"]["id"]
     events = []
     for message in messages:
@@ -49,7 +49,7 @@ def test_codex_lists_its_models_from_model_list():
 
 
 def test_codex_items_become_events_and_the_notebook_tools_are_left_to_quire():
-    session = codex.CodexSession(spec(), "codex", ToolBridge(), None)
+    session = codex.CodexSession(spec(), "codex", ToolBridge())
     session._thread = "t"
     translate = session._translate
     message = {"type": "agentMessage", "id": "m1", "text": "Hi"}

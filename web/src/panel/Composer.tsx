@@ -97,9 +97,9 @@ export function Composer({ agent, editor, mentions }: ComposerProps) {
         ref={editor}
         flavor="prompt"
         initialText=""
-        placeholder={
-          agent.available ? "Ask about this notebook. @ cell, $ variable" : `${agentLabel(agent)} is not available`
-        }
+        // Set once, when the editor is made; the agent can change after. When it cannot run, the panel
+        // says why above, and the box does not send.
+        placeholder="Ask about this notebook. @ cell, $ variable"
         mentions={mentions}
         onChange={(value) => {
           text.current = value;
@@ -137,7 +137,7 @@ export function Composer({ agent, editor, mentions }: ComposerProps) {
           ))}
         </div>
         <select
-          className="model-pick"
+          className="model-pick agent-pick"
           aria-label="Agent"
           title={agentOptions(agent).find((option) => option.value === agent.backend)?.title}
           value={agent.backend}

@@ -125,7 +125,6 @@ class CodexBackend:
             available=False,
             reason=NOT_INSTALLED if cli_path is None else "Checking Codex…",
         )
-        self._login: str | None = None
 
     @property
     def info(self) -> p.BackendInfo:
@@ -152,7 +151,6 @@ class CodexBackend:
         if account.get("account") is None and account.get("requiresOpenaiAuth"):
             self._info = self._info.model_copy(update={"available": False, "reason": NOT_LOGGED_IN})
             return
-        self._login = (account.get("account") or {}).get("type")
         self._info = self._info.model_copy(
             update={"available": True, "reason": None, "models": models_of(listed.get("data", []))}
         )
@@ -160,7 +158,7 @@ class CodexBackend:
     def open(self, spec: SessionSpec) -> "CodexSession":
         if self._cli_path is None:
             raise BackendError(NOT_INSTALLED)
-        return CodexSession(spec, self._cli_path, self._bridge, self._login)
+        return CodexSession(spec, self._cli_path, self._bridge)
 
     def fix(self, error: str) -> str:
         return with_fix(error)
@@ -173,11 +171,10 @@ async def _refuse(method: str, params: dict[str, Any]) -> Any:
 class CodexSession:
     """One `codex app-server` process with one thread, started at the first message."""
 
-    def __init__(self, spec: SessionSpec, cli_path: str, bridge: ToolBridge, login: str | None) -> None:
+    def __init__(self, spec: SessionSpec, cli_path: str, bridge: ToolBridge) -> None:
         self._spec = spec
         self._cli_path = cli_path
         self._bridge = bridge
-        self._login = login
         self._process: RpcProcess | None = None
         self._endpoint: Endpoint | None = None
         self._thread: str | None = None
@@ -195,7 +192,7 @@ class CodexSession:
         started = self._thread is None
         await self._connected()
         if started:
-            yield Started(model=self._model, login=self._login)
+            yield Started(model=self._model, login=None)  # the login line of the panel is Claude's
         assert self._process is not None and self._thread is not None
         self._events = asyncio.Queue()
         self._streamed.clear()
