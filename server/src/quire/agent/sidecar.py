@@ -13,7 +13,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, Field, ValidationError
 
-from ..protocol import ChatInfo, Turn
+from ..protocol import BackendId, ChatInfo, Turn
 
 MAX_SAVED_TURNS = 50
 TITLE_LENGTH = 80
@@ -26,9 +26,10 @@ class SavedLedger(BaseModel):
 
 
 class SavedChat(BaseModel):
-    """One chat: its turns, and the Claude session that holds the conversation."""
+    """One chat: its turns, and the agent's session that holds the conversation."""
 
     prompt_version: str
+    backend: BackendId = "claude"  # the agent the session belongs to (a file from before backends: Claude)
     session_id: str | None = None
     session_turns: int = 0
     ledger: SavedLedger = Field(default_factory=SavedLedger)
@@ -36,7 +37,9 @@ class SavedChat(BaseModel):
 
 
 class SavedState(BaseModel):
-    model: str | None = None  # the model chosen in the UI
+    model: str | None = None  # the Claude model chosen in the UI
+    models: dict[BackendId, str] = Field(default_factory=dict)  # the model chosen for each other agent
+    backend: BackendId = "claude"  # the agent of the last chat: a new chat starts on it
     current: str | None = None  # id of the chat that was open
     chats: list[ChatInfo] = Field(default_factory=list)
 

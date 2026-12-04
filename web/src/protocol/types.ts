@@ -238,6 +238,8 @@ export interface ChatInfo {
   /** Unix seconds. */
   updated_at: number;
   turns: number;
+  /** The agent the chat runs on, for good. */
+  backend: BackendId;
 }
 
 // ---------------------------------------------------------------- agent backends
@@ -280,6 +282,10 @@ export interface AgentState {
   chat: string | null;
   /** Every chat with a turn, and the open one. */
   chats: ChatInfo[];
+  /** The agent of the open chat; `available`, `reason`, the model and the login above are about it. */
+  backend: BackendId;
+  /** Every agent, and whether it runs here. */
+  backends: BackendInfo[];
 }
 
 export interface ContextSection {
@@ -350,6 +356,8 @@ export type ClientMessage =
   | { t: "agent.permission"; request: string; allow: boolean; message: string | null }
   | { t: "agent.mode"; mode: PermissionMode }
   | { t: "agent.model"; model: string | null }
+  /** Run the open chat on another agent. A chat with turns stays on its agent: a new chat opens. */
+  | { t: "agent.backend"; backend: BackendId }
   | { t: "agent.new" }
   | { t: "agent.chat"; chat: string }
   | { t: "checkpoint"; turn: string; action: "keep" | "undo"; cells: string[] | null; force: boolean }

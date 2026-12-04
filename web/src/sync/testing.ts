@@ -41,6 +41,26 @@ export const AGENT: AgentState = {
   session_turns: 0,
   chat: null,
   chats: [],
+  backend: "claude",
+  backends: [
+    {
+      id: "claude",
+      label: "Claude",
+      available: true,
+      reason: null,
+      models: [
+        { value: null, label: "Default model" },
+        { value: "opus", label: "Opus" },
+      ],
+    },
+    {
+      id: "codex",
+      label: "Codex",
+      available: false,
+      reason: "Codex is not installed on this machine: the `codex` command was not found.",
+      models: [],
+    },
+  ],
 };
 
 export function makeTurn(id: string, extra: Partial<Turn> = {}): Turn {

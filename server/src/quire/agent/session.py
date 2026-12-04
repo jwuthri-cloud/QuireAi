@@ -13,12 +13,17 @@ Claude runs through the local `claude` command and its existing login. No API ke
 
 The talk with Claude itself (the session, its tool calls and approvals) is a Conversation. The chat that
 is open is one; each arm of a block of arms is another, and those run beside the chat (quire.agent.arms).
+
+A chat runs on one agent for good: Claude by default, or Codex or opencode (quire.agent.backends). The
+session of one agent means nothing to another, so choosing another agent in a chat that has turns opens
+a new chat on it; the earlier chat stays listed, on its own agent.
 """
 
 import asyncio
 import time
 import uuid
 from collections import deque
+from collections.abc import Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -28,8 +33,11 @@ from ..doc.checkpoint import TurnCheckpoint
 from ..doc.ops import CellMeta
 from .arms import Arms
 from .attachments import AttachmentError, to_blocks
-from .backends.base import BackendError
+from .backends.base import Backend, BackendError
 from .backends.claude import NO_CLAUDE, ClaudeBackend, Connect
+from .backends.codex import CodexBackend
+from .backends.opencode import OpencodeBackend
+from .bridge import ToolBridge
 from .conversation import Conversation, Verdict, packet_for
 from .prompt import PromptStore, version_of
 from .sidecar import SavedChat, SavedLedger, SavedState, Sidecar, new_chat_id, title_of
@@ -39,7 +47,7 @@ if TYPE_CHECKING:
     from ..hub import Room
 
 ROTATE_AT = 0.6  # start a new Claude session when its context window is this full
-BUSY = "Claude is working. Interrupt the turn first."
+BUSY = "{agent} is working. Interrupt the turn first."
 
 
 class NotebookAgent:
@@ -52,16 +60,21 @@ class NotebookAgent:
         folder: Path,
         prompts: PromptStore,
         connect: Connect | None = None,  # makes the Claude SDK client; tests pass a stand-in
+        others: Sequence[Backend] | None = None,  # Codex and opencode; None: neither is installed
     ) -> None:
         self.room = room
-        self._backend = ClaudeBackend(cli_path) if connect is None else ClaudeBackend(cli_path, connect)
-        info = self._backend.info
-        self.state = p.AgentState(available=info.available, reason=info.reason)
+        claude = ClaudeBackend(cli_path) if connect is None else ClaudeBackend(cli_path, connect)
+        if others is None:
+            bridge = ToolBridge()  # never started: no session can open without a CLI
+            others = [CodexBackend(None, bridge), OpencodeBackend(None, bridge)]
+        self._backends: dict[p.BackendId, Backend] = {claude.id: claude, **{b.id: b for b in others}}
+        self._backend: Backend = claude  # the agent of the open chat
+        self.state = p.AgentState()
         self.turns: list[p.Turn] = []
         self._prompts = prompts
-        self._prompt = prompts.text()  # the system prompt of this chat's Claude session
-        self._model = model  # in use: `--model`, else the choice below
-        self._picked: str | None = None  # the model chosen in the UI; kept in the sidecar
+        self._prompt = prompts.text()  # the system prompt of this chat's session
+        self._models: dict[p.BackendId, str | None] = {"claude": model}  # in use: `--model`, else as picked
+        self._picked: dict[p.BackendId, str | None] = {}  # the model chosen in the UI; kept in the sidecar
         self._sidecar = Sidecar(folder)
         self._ledger = Ledger()
         self._arms = Arms(
@@ -72,8 +85,21 @@ class NotebookAgent:
             note=self._note,
         )
         self._tools = NotebookTools(room, start_arms=self._start_arms)
-        self._chat = Conversation(
-            room,
+        self._chat = self._conversation()
+        self._queue: deque[p.Turn] = deque()
+        self._worker: asyncio.Task[None] | None = None
+        self._current: p.Turn | None = None
+        self._checkpoints: dict[str, TurnCheckpoint] = {}
+        self._attached: dict[str, list[dict[str, Any]]] = {}  # turn id -> its files, until the turn ends
+        self._restore()
+
+    @property
+    def _model(self) -> str | None:
+        return self._models.get(self._backend.id)
+
+    def _conversation(self) -> Conversation:
+        return Conversation(
+            self.room,
             self._tools,
             backend=self._backend,
             system_prompt=self._prompt,
@@ -82,38 +108,47 @@ class NotebookAgent:
             on_init=self._on_init,
             after_change=self._changed,
         )
-        self._queue: deque[p.Turn] = deque()
-        self._worker: asyncio.Task[None] | None = None
-        self._current: p.Turn | None = None
-        self._checkpoints: dict[str, TurnCheckpoint] = {}
-        self._attached: dict[str, list[dict[str, Any]]] = {}  # turn id -> its files, until the turn ends
-        self._restore()
+
+    def _use(self, backend: p.BackendId) -> None:
+        """Makes `backend` the agent of the open chat. The session of the agent before is dropped first."""
+        if backend != self._backend.id:
+            self._backend = self._backends[backend]
+            self._chat = self._conversation()
+            self.state.login = None  # until the agent reports its own
+        info = self._backend.info
+        self.state.backend = backend
+        self.state.backends = [each.info for each in self._backends.values()]
+        self.state.available, self.state.reason = info.available, info.reason
         self.state.model = self.state.model_choice = self._model
 
     # ---- chats and saved state ----
     def _restore(self) -> None:
         saved = self._sidecar.load()
+        backend: p.BackendId = "claude"
         if saved is not None:
-            self._picked = saved.model
-            if self._model is None:
-                self._model = saved.model
+            self._picked = {**saved.models, "claude": saved.model}
+            for name, picked in self._picked.items():
+                if self._models.get(name) is None:
+                    self._models[name] = picked
             self.state.chats = saved.chats
+            backend = saved.backend
             chat = None if saved.current is None else self._sidecar.load_chat(saved.current)
             if chat is not None and any(info.id == saved.current for info in saved.chats):
                 self._enter(saved.current, chat)
                 return
-        self._start_chat()
+        self._start_chat(backend)
 
     def _info(self) -> p.ChatInfo:
         return next(info for info in self.state.chats if info.id == self.state.chat)
 
-    def _start_chat(self) -> None:
+    def _start_chat(self, backend: p.BackendId) -> None:
         """Opens a new, empty chat. It is listed at once, and saved with its first turn."""
-        info = p.ChatInfo(id=new_chat_id(), updated_at=time.time())
+        info = p.ChatInfo(id=new_chat_id(), updated_at=time.time(), backend=backend)
         self.state.chats.append(info)
-        self._enter(info.id, SavedChat(prompt_version=version_of(self._prompts.text())))
+        self._enter(info.id, SavedChat(prompt_version=version_of(self._prompts.text()), backend=backend))
 
     def _enter(self, chat_id: str, chat: SavedChat) -> None:
+        self._use(chat.backend)
         for turn in chat.turns:
             if turn.status in ("queued", "running"):
                 turn.status = "interrupted"
@@ -145,6 +180,7 @@ class NotebookAgent:
                 self._info().id,
                 SavedChat(
                     prompt_version=version_of(self._prompt),
+                    backend=self._backend.id,
                     session_id=self._chat.session_id,
                     session_turns=self.state.session_turns,
                     ledger=SavedLedger(primed=ledger.primed, cells=ledger.cells, variables=ledger.variables),
@@ -152,7 +188,10 @@ class NotebookAgent:
                 ),
             )
         chats = [info for info in self.state.chats if info.turns]
-        self._sidecar.save(SavedState(model=self._picked, current=self.state.chat, chats=chats))
+        models = {name: model for name, model in self._picked.items() if name != "claude" and model}
+        state = SavedState(model=self._picked.get("claude"), models=models, backend=self._backend.id)
+        state.current, state.chats = self.state.chat, chats
+        self._sidecar.save(state)
 
     # ---- what the Room calls ----
     def ask(self, cell_id: str | None, prompt: str, attachments: list[p.Attachment]) -> None:
@@ -166,7 +205,7 @@ class NotebookAgent:
             prompt = cell.source
         prompt = prompt.strip()
         if not prompt:
-            self.room.notice("Write a question for Claude first.")
+            self.room.notice(f"Write a question for {self._backend.label} first.")
             return
         try:
             blocks, files = to_blocks([] if cell_id is not None else attachments)
@@ -201,31 +240,50 @@ class NotebookAgent:
 
     async def set_model(self, model: str | None) -> None:
         if self._current is not None or self._queue:
-            self.room.notice("Claude is working. Change the model after this turn.")
+            self.room.notice(f"{self._backend.label} is working. Change the model after this turn.")
             return
         if model == self._model:
             return
-        self._model = self._picked = model
+        self._models[self._backend.id] = self._picked[self._backend.id] = model
         self.state.model_choice = model
-        self.state.model = model  # the name as chosen, until Claude reports the model id on the next turn
+        self.state.model = model  # the name as chosen, until the CLI reports the model id on the next turn
         # A session gets its model when it starts: the next turn resumes this one with the new model.
         await self._chat.drop()
         self._save()
         self._publish_state()
 
+    async def set_backend(self, backend: p.BackendId) -> None:
+        if self._current is not None or self._queue:
+            self.room.notice(f"{self._backend.label} is working. Change the agent after this turn.")
+            return
+        chosen = self._backends[backend]
+        if not chosen.info.available:
+            await chosen.refresh()  # it may have been installed or logged in since Quire started
+        if backend != self._backend.id and self.turns:
+            await self._leave_chat()  # the chat stays on its agent: the new agent gets a new chat
+            self._start_chat(backend)
+            self._opened()
+            return
+        if backend != self._backend.id:
+            await self._chat.drop()
+            self._info().backend = backend
+        self._use(backend)
+        self._save()
+        self._publish_state()
+
     async def new_chat(self) -> None:
         if self._current is not None or self._queue:
-            self.room.notice(BUSY)
+            self.room.notice(BUSY.format(agent=self._backend.label))
             return
         if not self.turns:
             return  # the open chat is new already
         await self._leave_chat()
-        self._start_chat()
+        self._start_chat(self._backend.id)
         self._opened()
 
     async def open_chat(self, chat_id: str) -> None:
         if self._current is not None or self._queue:
-            self.room.notice(BUSY)
+            self.room.notice(BUSY.format(agent=self._backend.label))
             return
         if chat_id == self.state.chat:
             return
@@ -299,6 +357,7 @@ class NotebookAgent:
         self.room.broadcast(p.TurnMessage(turn=turn))
 
     def _publish_state(self) -> None:
+        self.state.backends = [backend.info for backend in self._backends.values()]
         self.room.broadcast(p.AgentStateMessage(agent=self.state))
 
     def _sync_checkpoint(self, turn: p.Turn) -> None:
@@ -356,13 +415,14 @@ class NotebookAgent:
             self._save()
 
     async def _converse(self, turn: p.Turn) -> None:
+        agent = self._backend.label
         prompt = self._prompts.text()
         if prompt != self._prompt:
             # The user edited the system prompt. A session keeps the prompt it started with, so this chat
             # goes on in a new one.
             if self._chat.session_id is not None:
                 self.room.notice(
-                    "The system prompt changed: Claude starts a fresh session here. "
+                    f"The system prompt changed: {agent} starts a fresh session here. "
                     "It gets the whole notebook again, but not the earlier talk."
                 )
             await self._forget_session()
@@ -371,7 +431,7 @@ class NotebookAgent:
         if used and limit and used / limit >= ROTATE_AT:
             await self._forget_session()
             self.room.notice(
-                "Claude's context was getting full: started a fresh session with a full summary."
+                f"{agent}'s context was getting full: started a fresh session with a full summary."
             )
         resuming = not self._chat.connected and self._chat.session_id is not None
         try:
@@ -381,7 +441,7 @@ class NotebookAgent:
                 raise
             turn.error = "resume failed"
         if resuming and turn.error and not turn.answer and not turn.tools and not self._chat.interrupted:
-            self.room.notice("The earlier Claude session could not be resumed: started a new one.")
+            self.room.notice(f"The earlier {agent} session could not be resumed: started a new one.")
             turn.error = None
             await self._forget_session()
             await self._exchange(turn)

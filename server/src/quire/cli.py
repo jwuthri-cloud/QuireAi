@@ -1,13 +1,17 @@
 """`quire [folder or notebook]`: starts the local server and opens the browser."""
 
 import argparse
-import shutil
+import asyncio
 import webbrowser
 from pathlib import Path
 from urllib.parse import quote
 
 import uvicorn
 
+from .agent.backends.base import Backend, find_cli
+from .agent.backends.codex import CodexBackend
+from .agent.backends.opencode import OpencodeBackend
+from .agent.bridge import ToolBridge
 from .agent.prompt import PromptStore
 from .agent.session import NotebookAgent
 from .agent.sidecar import folder_for
@@ -17,6 +21,11 @@ from .hub import Room
 
 WEB_DIST = Path(__file__).resolve().parents[3] / "web" / "dist"  # the built web app, in a source checkout
 DEV_ORIGINS = ("http://127.0.0.1:5173", "http://localhost:5173")  # the Vite dev server
+
+
+async def _check(backends: list[Backend]) -> None:
+    """Asks each installed agent CLI, at once, whether it is logged in and which models it has."""
+    await asyncio.gather(*(backend.refresh() for backend in backends))
 
 
 def main() -> None:
@@ -35,13 +44,21 @@ def main() -> None:
     if not args.dev and not WEB_DIST.is_dir():
         parser.error(f"the web app is not built: run `npm run build` in {WEB_DIST.parent}, or use --dev")
 
-    claude = shutil.which("claude")
+    claude = find_cli("claude")
+    bridge = ToolBridge()  # the notebook tools over MCP, for Codex and opencode
+    others = [CodexBackend(find_cli("codex"), bridge), OpencodeBackend(find_cli("opencode"), bridge)]
+    asyncio.run(_check(others))
 
     prompts = PromptStore(Path.home() / ".quire" / "system_prompt.md")
 
     def make_agent(room: Room) -> NotebookAgent:
         return NotebookAgent(
-            room, cli_path=claude, model=args.model, folder=folder_for(room.path), prompts=prompts
+            room,
+            cli_path=claude,
+            model=args.model,
+            folder=folder_for(room.path),
+            prompts=prompts,
+            others=others,
         )
 
     access = Access(args.port, DEV_ORIGINS if args.dev else ())

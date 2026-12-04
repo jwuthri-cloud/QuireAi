@@ -12,6 +12,8 @@ decides and runs in one step.
 Quire never holds keys: every CLI runs with its own login.
 """
 
+import os
+import shutil
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -22,6 +24,16 @@ from ..tools import Spec, ToolResult
 
 # A user message: plain text, or content blocks in Claude's form (text, and base64 images).
 Content = str | list[dict[str, Any]]
+
+
+def find_cli(name: str) -> str | None:
+    """Where a CLI is: on PATH, else in ~/.local/bin, where CLIs are often installed and which the PATH
+    of a non-login shell (a tmux session, a service) may lack."""
+    found = shutil.which(name)
+    if found is not None:
+        return found
+    local = Path.home() / ".local" / "bin" / name
+    return str(local) if local.is_file() and os.access(local, os.X_OK) else None
 
 
 class BackendError(Exception):

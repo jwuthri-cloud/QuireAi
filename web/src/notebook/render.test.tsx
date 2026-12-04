@@ -233,8 +233,8 @@ describe("Panel", () => {
     expect(html).toContain('<span class="name">New chat</span>');
     expect(html).not.toContain('aria-label="New chat"');
     const chats = [
-      { id: "a", title: "why is the loss flat?", updated_at: 1, turns: 2 },
-      { id: "b", title: "", updated_at: 2, turns: 0 },
+      { id: "a", title: "why is the loss flat?", updated_at: 1, turns: 2, backend: "claude" as const },
+      { id: "b", title: "", updated_at: 2, turns: 0, backend: "claude" as const },
     ];
     const named = { ...state(), agent: { ...state().agent, chat: "a", chats } };
     expect(render(INITIAL_UI, "panel", named)).toContain('<span class="name">why is the loss flat?</span>');

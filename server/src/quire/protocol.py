@@ -14,6 +14,7 @@ from .doc.ops import CellDelete, CellInsert, CellKindSet, CellMeta, CellMove, Ce
 
 PermissionMode = Literal["read", "ask", "auto"]
 TurnStatus = Literal["queued", "running", "done", "error", "interrupted"]
+BackendId = Literal["claude", "codex", "opencode"]  # the agent CLI a chat runs on
 
 # ---------------------------------------------------------------- shared shapes
 
@@ -141,12 +142,11 @@ class ChatInfo(BaseModel):
     title: str = ""  # the first question, cut short; empty until one is asked
     updated_at: float = 0.0  # unix seconds
     turns: int = 0
+    backend: BackendId = "claude"  # the agent the chat runs on, for good
 
 
 # ---------------------------------------------------------------- agent backends
 # A chat runs on one agent CLI: Claude, Codex or opencode (quire.agent.backends).
-
-BackendId = Literal["claude", "codex", "opencode"]
 
 
 class ModelOption(BaseModel):
@@ -182,6 +182,9 @@ class AgentState(BaseModel):
     session_turns: int = 0  # turns on the current Claude session (0 = the next turn starts cold)
     chat: str | None = None  # id of the open chat: the turns of a snapshot are its turns
     chats: list[ChatInfo] = Field(default_factory=list)  # every chat with a turn, and the open one
+    # The agent of the open chat; `available`, `reason`, the model and the login above are about it.
+    backend: BackendId = "claude"
+    backends: list[BackendInfo] = Field(default_factory=list)  # every agent, and whether it runs here
 
 
 class ContextSection(BaseModel):
@@ -303,10 +306,19 @@ class ModeMessage(BaseModel):
 
 
 class ModelMessage(BaseModel):
-    """Use this Claude model from the next turn on. None: the default of the user's Claude Code."""
+    """Use this model of the open chat's agent from the next turn on. None: the CLI's own default.
+
+    A model is a CLI alias or id: `opus`, `gpt-6.1-sol`, `provider/model@variant` for opencode."""
 
     t: Literal["agent.model"] = "agent.model"
-    model: str | None = Field(default=None, pattern=r"^[A-Za-z][\w.\[\]-]{0,63}$")  # never a CLI flag
+    model: str | None = Field(default=None, pattern=r"^[A-Za-z][\w.\[\]/@:-]{0,127}$")  # never a CLI flag
+
+
+class BackendMessage(BaseModel):
+    """Run the open chat on another agent. A chat with turns stays on its agent: a new chat opens."""
+
+    t: Literal["agent.backend"] = "agent.backend"
+    backend: BackendId
 
 
 class NewChatMessage(BaseModel):
@@ -395,6 +407,7 @@ ClientMessage = Annotated[
     | PermissionMessage
     | ModeMessage
     | ModelMessage
+    | BackendMessage
     | NewChatMessage
     | OpenChatMessage
     | CheckpointMessage
