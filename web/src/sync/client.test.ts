@@ -141,6 +141,41 @@ describe("NotebookClient source drafts", () => {
     expect(socket.take()).toEqual([]);
   });
 
+  it("copies a cell with the text typed in it, and pastes it as a new cell", () => {
+    const { client, socket } = connect();
+    expect(client.pasteCell(1)).toBeNull();
+    expect(client.getView().notices.at(-1)!.text).toContain("Nothing to paste");
+    client.editSource("a", "x = 1");
+    client.copyCell("a");
+    const id = client.pasteCell(2);
+    expect(id).not.toBe("a");
+    expect(socket.take()).toMatchObject([
+      { t: "op", ops: [{ type: "cell.insert", index: 2, cell: { id, source: "x = 1", rev: 0 } }] },
+    ]);
+  });
+
+  it("puts a deleted or cut cell back where it was", () => {
+    const { client, socket } = connect();
+    expect(client.undoDelete()).toBeNull();
+    client.cutCell("b");
+    client.deleteCell("a");
+    socket.take();
+    expect(client.undoDelete()).toBe("a");
+    expect(client.undoDelete()).toBe("b");
+    expect(socket.take()).toMatchObject([
+      { t: "op", ops: [{ type: "cell.insert", index: 0, cell: { id: "a", source: "x", rev: 2 } }] },
+      { t: "op", ops: [{ type: "cell.insert", index: 1, cell: { id: "b" } }] },
+    ]);
+    expect(client.pasteCell(0)).not.toBeNull(); // the cut cell is still on the clipboard
+  });
+
+  it("clears the outputs of many cells in one edit", () => {
+    const { client, socket } = connect();
+    client.clearOutputs(["a", "b"]);
+    client.clearOutputs([]);
+    expect(socket.take()).toMatchObject([{ t: "op", ops: [{ type: "out.clear", id: "a" }, { type: "out.clear", id: "b" }] }]);
+  });
+
   it("says so when the user acts while disconnected", () => {
     const { client, socket } = connect();
     socket.close();

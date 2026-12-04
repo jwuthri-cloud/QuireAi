@@ -209,6 +209,8 @@
 
 /* ===================== side panel ===================== */
 .panel {
+  grid-column: 2;
+  grid-row: 2 / 4; /* beside the toolbar and the notebook */
   display: grid;
   /* minmax(0, ...): the column is the panel's width, never the width of its longest unbroken line */
   grid-template-columns: minmax(0, 1fr);

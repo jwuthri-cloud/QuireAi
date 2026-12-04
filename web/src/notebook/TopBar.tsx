@@ -1,6 +1,6 @@
 /** Top bar: where you are, saved state, the kernel, theme. */
 
-import { Moon, PanelRight, RotateCw, Square, Sun } from "lucide-react";
+import { Moon, PanelRight, Sun } from "lucide-react";
 import { toggleTheme, useTheme } from "../lib/theme";
 import type { KernelInfo } from "../protocol/types";
 import type { Connection } from "../sync/client";
@@ -20,32 +20,21 @@ function dotClass(kernel: KernelInfo): string {
   return "dot";
 }
 
-function KernelControls({ kernel }: { kernel: KernelInfo }) {
+/** The kernel's state. Stop and restart are in the toolbar below. */
+function KernelPill({ kernel }: { kernel: KernelInfo }) {
   const client = useClient();
   const stopped = kernel.state === "off" || kernel.state === "dead";
   return (
-    <>
-      <button
-        className="pill"
-        title={kernel.python ?? "The kernel starts when you run a cell"}
-        aria-label={stopped ? "Start the kernel" : `Kernel ${kernel.state}`}
-        onClick={stopped ? () => client.kernel("start") : undefined}
-      >
-        <i className={dotClass(kernel)} />
-        {stopped ? `kernel ${kernel.state}` : kernel.state}
-        {kernel.label !== null && ` · ${kernel.label}`}
-      </button>
-      {!stopped && (
-        <>
-          <button className="icon-btn" aria-label="Interrupt the kernel" onClick={() => client.kernel("interrupt")}>
-            <Square />
-          </button>
-          <button className="icon-btn" aria-label="Restart the kernel" onClick={() => client.kernel("restart")}>
-            <RotateCw />
-          </button>
-        </>
-      )}
-    </>
+    <button
+      className="pill"
+      title={kernel.python ?? "The kernel starts when you run a cell"}
+      aria-label={stopped ? "Start the kernel" : `Kernel ${kernel.state}`}
+      onClick={stopped ? () => client.kernel("start") : undefined}
+    >
+      <i className={dotClass(kernel)} />
+      {stopped ? `kernel ${kernel.state}` : kernel.state}
+      {kernel.label !== null && ` · ${kernel.label}`}
+    </button>
   );
 }
 
@@ -73,7 +62,7 @@ export function TopBar({ state, connection, ui }: TopBarProps) {
         </span>
       </div>
       <span className="spacer" />
-      <KernelControls kernel={state.runtime.kernel} />
+      <KernelPill kernel={state.runtime.kernel} />
       <button className="icon-btn" aria-label="Switch theme" onClick={toggleTheme}>
         {theme === "dark" ? <Sun /> : <Moon />}
       </button>

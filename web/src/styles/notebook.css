@@ -3,7 +3,7 @@
 .app {
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--panel-w);
-  grid-template-rows: var(--top-h) minmax(0, 1fr);
+  grid-template-rows: var(--top-h) auto minmax(0, 1fr); /* top bar, toolbar, notebook */
   height: 100vh;
 }
 
@@ -52,8 +52,79 @@
   flex: 1;
 }
 
+/* ---------- toolbar: the frequent actions, for the selected cell ---------- */
+.toolbar {
+  grid-column: 1;
+  grid-row: 2;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  height: 38px;
+  padding: 0 var(--s4) 0 var(--s5);
+  border-bottom: 1px solid var(--line);
+  overflow: hidden;
+}
+.toolbar .grow {
+  flex: 1;
+}
+.tool-group {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.tool-group + .tool-group::before {
+  content: "";
+  width: 1px;
+  height: 16px;
+  margin: 0 6px;
+  background: var(--line-2);
+}
+.toolbar .icon-btn {
+  flex: none;
+}
+.toolbar .icon-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.toolbar .icon-btn:disabled:hover {
+  background: none;
+  color: var(--ink-3);
+}
+.toolbar .tool-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: auto;
+  padding: 0 8px;
+  font-size: var(--t-sm);
+  font-weight: var(--w-med);
+}
+.kind-pick {
+  height: 26px;
+  margin-left: 8px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--t-sm);
+  cursor: pointer;
+}
+.kind-pick:hover:not(:disabled) {
+  background: var(--surface-2);
+  color: var(--ink-1);
+}
+.kind-pick:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 /* ---------- sheet (scrolling notebook column) ---------- */
 .sheet {
+  grid-column: 1;
+  grid-row: 3;
   overflow-y: auto;
   scroll-padding: var(--s12);
 }

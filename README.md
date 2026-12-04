@@ -67,11 +67,16 @@ ssh -N -L N:127.0.0.1:N host
 | `Shift+Enter` | run cell |
 | `Enter` / `Esc` | edit mode / command mode |
 | `a` / `b` | insert cell above / below |
+| `x` / `v` | cut cell / paste it below (`Cmd+X`, `Cmd+C`, `Cmd+V` work too) |
+| `d d` / `z` | delete cell / put the deleted cell back |
 | `c` | ask Claude here (new agent cell) |
 | `o` | collapse or expand a question for Claude |
 | `Cmd+K` | ask in the panel |
 | `Cmd+Shift+P` | all commands |
 | `Shift+Tab` (in panel) | switch permission mode |
+
+The toolbar above the notebook has the same actions as buttons: run, run all, stop and restart the kernel,
+add a cell, cut / copy / paste, move, and the kind of the selected cell. "Commands" opens the full list.
 
 ### Prompts
 

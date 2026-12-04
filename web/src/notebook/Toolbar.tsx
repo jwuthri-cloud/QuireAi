@@ -1,0 +1,119 @@
+/** The row of buttons above the notebook: the actions used most, for the selected cell.
+ * Every button runs a command, so it does what the key and the palette do, and its tooltip names the key. */
+
+import {
+  ArrowDown,
+  ArrowUp,
+  ClipboardPaste,
+  Command as CommandIcon,
+  Copy,
+  FastForward,
+  type LucideIcon,
+  Play,
+  Plus,
+  RotateCw,
+  Scissors,
+  Sparkles,
+  Square,
+} from "lucide-react";
+import { commandById } from "../commands/commands";
+import type { CellKind } from "../protocol/types";
+import type { NotebookState } from "../sync/reducer";
+import { type UiState, useUiActions } from "./ui";
+
+interface Tool {
+  command: string;
+  icon: LucideIcon;
+  /** Shown next to the icon. */
+  label?: string;
+  /** Works without a selected cell. */
+  always?: boolean;
+}
+
+/** Groups of buttons; a thin line stands between two groups. */
+const GROUPS: Tool[][] = [
+  [
+    { command: "cell.run-advance", icon: Play, label: "Run" },
+    { command: "notebook.run-all", icon: FastForward, always: true },
+    { command: "kernel.interrupt", icon: Square, always: true },
+    { command: "kernel.restart", icon: RotateCw, always: true },
+  ],
+  [
+    { command: "cell.insert-below", icon: Plus, always: true },
+    { command: "cell.ask-below", icon: Sparkles, always: true },
+  ],
+  [
+    { command: "cell.cut", icon: Scissors },
+    { command: "cell.copy", icon: Copy },
+    { command: "cell.paste", icon: ClipboardPaste, always: true },
+  ],
+  [
+    { command: "cell.move-up", icon: ArrowUp },
+    { command: "cell.move-down", icon: ArrowDown },
+  ],
+];
+
+const KINDS: { kind: CellKind; label: string; command: string }[] = [
+  { kind: "code", label: "Code", command: "cell.to-code" },
+  { kind: "markdown", label: "Text", command: "cell.to-markdown" },
+  { kind: "agent", label: "Ask Claude", command: "cell.to-agent" },
+  { kind: "raw", label: "Raw", command: "cell.to-raw" },
+];
+
+function hint(command: string): string {
+  const { title, keys } = commandById(command);
+  return keys === undefined ? title : `${title} (${keys})`;
+}
+
+export function Toolbar({ state, ui }: { state: NotebookState; ui: UiState }) {
+  const actions = useUiActions();
+  const selected = state.cells.find((cell) => cell.id === ui.selected);
+  const busy = state.runtime.kernel.state === "busy";
+  const off = (tool: Tool): boolean =>
+    (tool.always !== true && selected === undefined) || (tool.command === "kernel.interrupt" && !busy);
+
+  return (
+    <div className="toolbar" role="toolbar" aria-label="Notebook actions">
+      {GROUPS.map((group, index) => (
+        <div key={index} className="tool-group">
+          {group.map((tool) => (
+            <button
+              key={tool.command}
+              className={tool.label === undefined ? "icon-btn" : "icon-btn tool-text"}
+              aria-label={commandById(tool.command).title}
+              title={hint(tool.command)}
+              disabled={off(tool)}
+              onClick={() => actions.run(tool.command)}
+            >
+              <tool.icon />
+              {tool.label}
+            </button>
+          ))}
+        </div>
+      ))}
+      <select
+        className="kind-pick"
+        aria-label="Kind of the selected cell"
+        title="Kind of the selected cell"
+        value={selected?.kind ?? "code"}
+        disabled={selected === undefined}
+        onChange={(event) => {
+          const kind = KINDS.find((entry) => entry.kind === event.target.value);
+          if (kind !== undefined) actions.run(kind.command);
+          event.target.blur(); // back to the notebook: the keys are commands again
+        }}
+      >
+        {KINDS.map(({ kind, label }) => (
+          <option key={kind} value={kind}>
+            {label}
+          </option>
+        ))}
+      </select>
+      <span className="grow" />
+      <button className="icon-btn tool-text" title={hint("view.palette")} onClick={() => actions.run("view.palette")}>
+        <CommandIcon />
+        Commands
+      </button>
+    </div>
+  );
+}

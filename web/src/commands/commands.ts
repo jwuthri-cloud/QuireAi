@@ -66,6 +66,15 @@ function toggleFlag(ctx: CommandContext, key: "pinned" | "hidden" | "collapsed")
   if (at !== null) ctx.client.setFlag(at.cell.id, key, flagsOf(at.cell)[key] === true ? null : true);
 }
 
+function codeCells(ctx: CommandContext): string[] {
+  return ctx.state.cells.filter((cell) => cell.kind === "code").map((cell) => cell.id);
+}
+
+/** Selects a cell this page just put into the notebook, if there is one. */
+function selectNew(ctx: CommandContext, id: string | null): void {
+  if (id !== null) ctx.actions.select(id);
+}
+
 function withSelected(action: (ctx: CommandContext, cell: Cell) => void): (ctx: CommandContext) => void {
   return (ctx) => {
     const at = selected(ctx);
@@ -88,10 +97,14 @@ export const COMMANDS: readonly Command[] = [
       else ctx.actions.edit(ctx.client.insertCell(at.index + 1, "code"));
     },
   },
+  { id: "notebook.run-all", title: "Run all code cells", run: (ctx) => void ctx.client.run(codeCells(ctx)) },
   {
-    id: "notebook.run-all",
-    title: "Run all code cells",
-    run: (ctx) => void ctx.client.run(ctx.state.cells.filter((cell) => cell.kind === "code").map((cell) => cell.id)),
+    id: "notebook.restart-run-all",
+    title: "Restart kernel and run all code cells",
+    run(ctx) {
+      ctx.client.kernel("restart");
+      void ctx.client.run(codeCells(ctx));
+    },
   },
   { id: "cell.edit", title: "Edit cell", keys: "↵", run: withSelected((ctx, cell) => ctx.actions.edit(cell.id)) },
   { id: "select.prev", title: "Select the cell above", keys: "k", run: (ctx) => step(ctx, -1) },
@@ -101,6 +114,18 @@ export const COMMANDS: readonly Command[] = [
   { id: "cell.insert-text", title: "Insert text cell below", run: (ctx) => insert(ctx, 1, "markdown", true) },
   { id: "cell.ask-below", title: "Ask Claude in a new cell below", keys: "c", run: (ctx) => insert(ctx, 1, "agent", true) },
   { id: "cell.delete", title: "Delete cell", keys: "d d", run: withSelected((ctx, cell) => ctx.client.deleteCell(cell.id)) },
+  { id: "cell.cut", title: "Cut cell", keys: "x", run: withSelected((ctx, cell) => ctx.client.cutCell(cell.id)) },
+  { id: "cell.copy", title: "Copy cell", keys: "⌘C", run: withSelected((ctx, cell) => ctx.client.copyCell(cell.id)) },
+  {
+    id: "cell.paste",
+    title: "Paste cell below",
+    keys: "v",
+    run(ctx) {
+      const at = selected(ctx);
+      selectNew(ctx, ctx.client.pasteCell(at === null ? ctx.state.cells.length : at.index + 1));
+    },
+  },
+  { id: "cell.undo-delete", title: "Put back the deleted cell", keys: "z", run: (ctx) => selectNew(ctx, ctx.client.undoDelete()) },
   { id: "cell.move-up", title: "Move cell up", run: (ctx) => move(ctx, -1) },
   { id: "cell.move-down", title: "Move cell down", run: (ctx) => move(ctx, 1) },
   { id: "cell.to-code", title: "Change cell to code", keys: "y", run: withSelected((ctx, cell) => void ctx.client.setKind(cell.id, "code")) },
@@ -117,7 +142,8 @@ export const COMMANDS: readonly Command[] = [
       if (selected(ctx)?.cell.kind === "agent") toggleFlag(ctx, "collapsed");
     },
   },
-  { id: "cell.clear-outputs", title: "Clear cell outputs", run: withSelected((ctx, cell) => ctx.client.clearOutputs(cell.id)) },
+  { id: "cell.clear-outputs", title: "Clear cell outputs", run: withSelected((ctx, cell) => ctx.client.clearOutputs([cell.id])) },
+  { id: "notebook.clear-outputs", title: "Clear all outputs", run: (ctx) => ctx.client.clearOutputs(codeCells(ctx)) },
   { id: "kernel.start", title: "Start kernel", run: (ctx) => ctx.client.kernel("start") },
   { id: "kernel.interrupt", title: "Interrupt kernel", keys: "i i", run: (ctx) => ctx.client.kernel("interrupt") },
   { id: "kernel.restart", title: "Restart kernel", keys: "0 0", run: (ctx) => ctx.client.kernel("restart") },
@@ -135,8 +161,12 @@ export const COMMANDS: readonly Command[] = [
 
 const BY_ID = new Map(COMMANDS.map((command) => [command.id, command]));
 
-export function execute(id: string, ctx: CommandContext): void {
+export function commandById(id: string): Command {
   const command = BY_ID.get(id);
   if (command === undefined) throw new Error(`unknown command '${id}'`);
-  command.run(ctx);
+  return command;
+}
+
+export function execute(id: string, ctx: CommandContext): void {
+  commandById(id).run(ctx);
 }

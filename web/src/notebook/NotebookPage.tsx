@@ -11,6 +11,7 @@ import type { NotebookState } from "../sync/reducer";
 import { ClientProvider, useClientView } from "../sync/store";
 import { Notebook } from "./Notebook";
 import { Banners, Notices } from "./Notices";
+import { Toolbar } from "./Toolbar";
 import { TopBar } from "./TopBar";
 import { commandKey, globalKey } from "./keyboard";
 import { INITIAL_UI, type UiActions, UiActionsContext, type UiState, reduceUi } from "./ui";
@@ -147,6 +148,7 @@ export function NotebookPage({ path }: { path: string }) {
         shift: event.shiftKey,
         mod: IS_MAC ? event.metaKey : event.ctrlKey,
         alt: event.altKey,
+        selection: !(window.getSelection()?.isCollapsed ?? true),
       };
       const everywhere = globalKey(input);
       if (everywhere !== null) {
@@ -180,6 +182,7 @@ export function NotebookPage({ path }: { path: string }) {
         <UiActionsContext value={actions}>
           <div className={ui.panel ? "app" : "app no-panel"}>
             <TopBar state={view.state} connection={view.connection} ui={ui} />
+            <Toolbar state={view.state} ui={ui} />
             <main className="sheet">
               <Banners runtime={view.state.runtime} />
               <Notebook state={view.state} drafts={view.drafts} ui={ui} mentions={mentions} />

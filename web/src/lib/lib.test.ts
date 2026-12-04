@@ -6,11 +6,12 @@ import { type Draft, readAttachment } from "./attachments";
 import { formatBytes, formatSeconds, formatTokens } from "./format";
 import { findMentions, splitMentions } from "./mentions";
 
-const key = (k: string, extra: Partial<{ shift: boolean; mod: boolean; alt: boolean }> = {}) => ({
+const key = (k: string, extra: Partial<{ shift: boolean; mod: boolean; alt: boolean; selection: boolean }> = {}) => ({
   key: k,
   shift: false,
   mod: false,
   alt: false,
+  selection: false,
   ...extra,
 });
 
@@ -88,6 +89,22 @@ describe("keyboard", () => {
     expect(commandKey(key("d"), "d")).toEqual({ command: "cell.delete", pending: null });
     expect(commandKey(key("i"), "d")).toEqual({ command: null, pending: "i" });
     expect(commandKey(key("0"), "0").command).toBe("kernel.restart");
+  });
+
+  it("cuts, copies and pastes the cell, but leaves Cmd+C to selected text", () => {
+    expect(["x", "v", "z"].map((k) => commandKey(key(k), null).command)).toEqual([
+      "cell.cut",
+      "cell.paste",
+      "cell.undo-delete",
+    ]);
+    expect(["x", "c", "v"].map((k) => commandKey(key(k, { mod: true }), null).command)).toEqual([
+      "cell.cut",
+      "cell.copy",
+      "cell.paste",
+    ]);
+    expect(commandKey(key("c", { mod: true, selection: true }), null).command).toBeNull();
+    expect(commandKey(key("c", { mod: true, shift: true }), null).command).toBeNull();
+    expect(commandKey(key("a", { mod: true }), null).command).toBeNull();
   });
 
   it("keeps global shortcuts apart", () => {

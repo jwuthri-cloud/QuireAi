@@ -72,6 +72,13 @@ function Hints() {
         <kbd>b</kbd> insert
       </span>
       <span>
+        <kbd>x</kbd>
+        <kbd>v</kbd> cut, paste
+      </span>
+      <span>
+        <kbd>z</kbd> undo delete
+      </span>
+      <span>
         <kbd>c</kbd> ask Claude here
       </span>
       <span>

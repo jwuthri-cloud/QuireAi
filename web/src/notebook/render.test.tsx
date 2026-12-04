@@ -13,6 +13,7 @@ import { type NotebookState, reduce } from "../sync/reducer";
 import { ClientProvider } from "../sync/store";
 import { makeCell, makeSnapshot, makeTurn } from "../sync/testing";
 import { Notebook } from "./Notebook";
+import { Toolbar } from "./Toolbar";
 import { commandKey, globalKey } from "./keyboard";
 import { INITIAL_UI, type UiActions, UiActionsContext, type UiState } from "./ui";
 
@@ -91,7 +92,7 @@ const ACTIONS: UiActions = {
   run() {},
 };
 
-function render(ui: UiState, what: "notebook" | "panel", current: NotebookState = state()): string {
+function render(ui: UiState, what: "notebook" | "panel" | "toolbar", current: NotebookState = state()): string {
   const client = new NotebookClient("ws://test/ws", () => {
     throw new Error("the render tests never connect");
   });
@@ -99,11 +100,11 @@ function render(ui: UiState, what: "notebook" | "panel", current: NotebookState 
   const html = renderToString(
     <ClientProvider client={client}>
       <UiActionsContext value={ACTIONS}>
-        {what === "notebook" ? (
+        {what === "notebook" && (
           <Notebook state={current} drafts={{ fix: "x = total\ny = 2" }} ui={ui} mentions={mentions} />
-        ) : (
-          <Panel state={current} ui={ui} composer={{ current: null }} mentions={mentions} />
         )}
+        {what === "panel" && <Panel state={current} ui={ui} composer={{ current: null }} mentions={mentions} />}
+        {what === "toolbar" && <Toolbar state={current} ui={ui} />}
       </UiActionsContext>
     </ClientProvider>,
   );
@@ -235,19 +236,45 @@ describe("Panel", () => {
   });
 });
 
+describe("Toolbar", () => {
+  it("has a button per frequent command, named by the command and its key", () => {
+    const html = render({ ...INITIAL_UI, selected: "ask" }, "toolbar");
+    expect(html).toContain('aria-label="Run cell and go to the next" title="Run cell and go to the next (⇧↵)"');
+    expect(html).toContain('title="Cut cell (x)"');
+    expect(html).toContain('title="Show all commands (⌘⇧P)"');
+    expect(html).toMatch(/<option value="agent" selected="">Ask Claude<\/option>/);
+    expect(html).toMatch(/aria-label="Interrupt kernel"[^>]*disabled=""/); // the kernel is not busy
+    expect(html).not.toMatch(/aria-label="Cut cell"[^>]*disabled=""/);
+  });
+
+  it("turns off the buttons that need a cell when none is selected", () => {
+    const html = render(INITIAL_UI, "toolbar");
+    expect(html).toMatch(/aria-label="Cut cell"[^>]*disabled=""/);
+    expect(html).not.toMatch(/aria-label="Paste cell below"[^>]*disabled=""/);
+    expect(html).not.toMatch(/aria-label="Run all code cells"[^>]*disabled=""/);
+  });
+});
+
 describe("commands", () => {
   it("has a command for every key the keyboard map can produce", () => {
     const ids = new Set(COMMANDS.map((command) => command.id));
+    const press = (key: string, held: { shift?: boolean; mod?: boolean } = {}) => ({
+      key,
+      shift: held.shift ?? false,
+      mod: held.mod ?? false,
+      alt: false,
+      selection: false,
+    });
     const produced = [
-      ...["j", "k", "ArrowUp", "ArrowDown", "Enter", "a", "b", "c", "m", "y", "o"].map(
-        (key) => commandKey({ key, shift: false, mod: false, alt: false }, null).command,
+      ...["j", "k", "ArrowUp", "ArrowDown", "Enter", "a", "b", "c", "m", "y", "o", "x", "v", "z"].map(
+        (key) => commandKey(press(key), null).command,
       ),
-      ...["d", "i", "0"].map((key) => commandKey({ key, shift: false, mod: false, alt: false }, key).command),
-      commandKey({ key: "Enter", shift: true, mod: false, alt: false }, null).command,
-      commandKey({ key: "Enter", shift: false, mod: true, alt: false }, null).command,
-      globalKey({ key: "s", shift: false, mod: true, alt: false }),
-      globalKey({ key: "k", shift: false, mod: true, alt: false }),
-      globalKey({ key: "p", shift: true, mod: true, alt: false }),
+      ...["d", "i", "0"].map((key) => commandKey(press(key), key).command),
+      ...["x", "c", "v", "Enter"].map((key) => commandKey(press(key, { mod: true }), null).command),
+      commandKey(press("Enter", { shift: true }), null).command,
+      globalKey(press("s", { mod: true })),
+      globalKey(press("k", { mod: true })),
+      globalKey(press("p", { mod: true, shift: true })),
     ];
     expect(produced.every((id) => id !== null && ids.has(id))).toBe(true);
     expect(ids.size).toBe(COMMANDS.length);

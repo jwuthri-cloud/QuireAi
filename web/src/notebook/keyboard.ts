@@ -6,6 +6,8 @@ export interface KeyInput {
   /** Cmd on macOS, Ctrl elsewhere. */
   mod: boolean;
   alt: boolean;
+  /** Text is selected on the page: Cmd+C then copies that text, not the cell. */
+  selection: boolean;
 }
 
 export interface KeyResult {
@@ -38,13 +40,22 @@ const SINGLE: Record<string, string> = {
   m: "cell.to-markdown",
   y: "cell.to-code",
   o: "cell.collapse",
+  x: "cell.cut",
+  v: "cell.paste",
+  z: "cell.undo-delete",
 };
+
+/** Cmd+X, Cmd+C and Cmd+V act on the selected cell, as on a file in a file manager. */
+const CLIPBOARD: Record<string, string> = { x: "cell.cut", c: "cell.copy", v: "cell.paste" };
 
 /** Command mode (no editor has the focus). `pending` is the chord key pressed just before, if any. */
 export function commandKey(input: KeyInput, pending: string | null): KeyResult {
   if (input.alt) return { command: null, pending: null };
   if (input.key === "Enter" && input.shift) return { command: "cell.run-advance", pending: null };
   if (input.key === "Enter" && input.mod) return { command: "cell.run", pending: null };
+  if (input.mod && !input.shift && !input.selection) {
+    return { command: CLIPBOARD[input.key.toLowerCase()] ?? null, pending: null };
+  }
   if (input.mod || input.shift) return { command: null, pending: null };
   if (input.key in CHORDS) {
     return pending === input.key ? { command: CHORDS[input.key]!, pending: null } : { command: null, pending: input.key };

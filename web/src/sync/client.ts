@@ -53,6 +53,7 @@ interface Draft {
 }
 
 const TYPING_PAUSE_MS = 150;
+const MAX_UNDO = 20; // deleted cells kept to put back
 const RETRY_FIRST_MS = 500;
 const RETRY_MAX_MS = 8000;
 
@@ -83,6 +84,10 @@ export class NotebookClient {
   private readonly drafts = new Map<string, Draft>();
   private readonly listeners = new Set<() => void>();
   private editing: string | null = null;
+  /** The cell last cut or copied in this tab. */
+  private clipboard: Cell | null = null;
+  /** The cells deleted in this tab, oldest first, with where each one was: `undoDelete` puts the last back. */
+  private deleted: { cell: Cell; index: number }[] = [];
   private counter = 0;
   private view: ClientView = { connection: "connecting", failures: 0, state: null, drafts: {}, notices: [] };
 
@@ -331,10 +336,54 @@ export class NotebookClient {
     return cell.id;
   }
 
+  /** The cell as the user sees it now: with the text typed since the server last heard of it. */
+  private held(cellId: string): { cell: Cell; index: number } | null {
+    const index = this.view.state?.cells.findIndex((cell) => cell.id === cellId) ?? -1;
+    const cell = this.view.state?.cells[index];
+    return cell === undefined ? null : { cell: { ...cell, source: this.sourceOf(cell) }, index };
+  }
+
   deleteCell(cellId: string): void {
+    const at = this.held(cellId);
+    if (at !== null) {
+      this.deleted.push(at);
+      if (this.deleted.length > MAX_UNDO) this.deleted.shift();
+    }
     const draft = this.drafts.get(cellId);
     if (draft !== undefined) this.settle(cellId, draft);
     this.edit([{ type: "cell.delete", id: cellId }]);
+  }
+
+  /** Puts back the cell deleted last in this tab, where it was. Returns its id, or null when there is none. */
+  undoDelete(): string | null {
+    const last = this.deleted.pop();
+    if (last === undefined) {
+      this.notify("info", "No deleted cell to put back.");
+      return null;
+    }
+    const index = Math.min(last.index, this.view.state?.cells.length ?? 0);
+    this.edit([{ type: "cell.insert", index, cell: last.cell }]);
+    return last.cell.id;
+  }
+
+  copyCell(cellId: string): void {
+    this.clipboard = this.held(cellId)?.cell ?? this.clipboard;
+  }
+
+  cutCell(cellId: string): void {
+    this.copyCell(cellId);
+    this.deleteCell(cellId);
+  }
+
+  /** Inserts a copy of the cut or copied cell, outputs included. Returns its id, or null when there is none. */
+  pasteCell(index: number): string | null {
+    if (this.clipboard === null) {
+      this.notify("info", "Nothing to paste. Cut or copy a cell first.");
+      return null;
+    }
+    const cell: Cell = { ...this.clipboard, id: newCellId(), rev: 0, out_rev: 0 };
+    this.edit([{ type: "cell.insert", index, cell }]);
+    return cell.id;
   }
 
   moveCell(cellId: string, index: number): void {
@@ -353,8 +402,8 @@ export class NotebookClient {
     this.edit([{ type: "cell.meta", id: cellId, patch: { [key]: value } }]);
   }
 
-  clearOutputs(cellId: string): void {
-    this.edit([{ type: "out.clear", id: cellId }]);
+  clearOutputs(cellIds: string[]): void {
+    if (cellIds.length > 0) this.edit(cellIds.map((id) => ({ type: "out.clear", id })));
   }
 
   async run(cellIds: string[]): Promise<void> {
