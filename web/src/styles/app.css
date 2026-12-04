@@ -394,6 +394,32 @@ pre.banner-text {
   font-size: inherit;
   white-space: pre;
 }
+/* a mermaid diagram: the button that shows its source appears when the pointer is over it */
+.mermaid-block {
+  position: relative;
+}
+.mermaid-toggle {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  z-index: 1;
+  padding: 2px 8px;
+  border-radius: var(--r-sm);
+  background: var(--raise);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-family: var(--font-ui);
+  font-size: var(--t-xs);
+  color: var(--ink-3);
+  opacity: 0;
+  transition: opacity var(--m-1);
+}
+.mermaid-block:hover .mermaid-toggle,
+.mermaid-toggle:focus-visible {
+  opacity: 1;
+}
+.mermaid-toggle:hover {
+  color: var(--ink-1);
+}
 .prose table {
   margin: 10px 0;
   border-collapse: collapse;

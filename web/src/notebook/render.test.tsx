@@ -184,6 +184,7 @@ describe("Notebook", () => {
     const text = "```mermaid\ngraph TD\n  A --> B\n```\n\n```python\nx = 1\n```";
     const drawn = render(INITIAL_UI, "notebook", reduce(null, makeSnapshot([makeCell("m", { kind: "markdown", source: text })])));
     expect(drawn).toContain('<pre class="mermaid-src"><code>graph TD\n  A --&gt; B</code></pre>');
+    expect(drawn).toMatch(/<div class="mermaid-block"><button class="mermaid-toggle">Source<\/button>/);
     expect(drawn).toContain('<pre><code class="language-python">x = 1\n</code></pre>');
   });
 

@@ -1,5 +1,6 @@
 /** A ```mermaid block in markdown, drawn by mermaid in a sandboxed frame. The library is loaded only when
- * a text shows such a block. While the text still changes (Claude is writing it) the source is shown. */
+ * a text shows such a block. While the text still changes (Claude is writing it) the source is shown, and
+ * a button switches between the diagram and its source. */
 
 import mermaidUrl from "mermaid/dist/mermaid.min.js?url";
 import { useEffect, useMemo, useState } from "react";
@@ -56,9 +57,22 @@ function DrawnDiagram({ code }: { code: string }) {
 
 export function MermaidDiagram({ code }: { code: string }) {
   const [settled, setSettled] = useState<string | null>(null);
+  const [asSource, setAsSource] = useState(false);
   useEffect(() => {
     const timer = window.setTimeout(() => setSettled(code), SETTLE_MS);
     return () => window.clearTimeout(timer);
   }, [code]);
-  return settled === code ? <DrawnDiagram code={code} /> : <Source code={code} />;
+  return (
+    <div className="mermaid-block">
+      {/* The frame takes every click on the diagram, so the way to its source is a button of the page. */}
+      <button
+        className="mermaid-toggle"
+        onClick={() => setAsSource(!asSource)}
+        onDoubleClick={(event) => event.stopPropagation()}
+      >
+        {asSource ? "Diagram" : "Source"}
+      </button>
+      {settled === code && !asSource ? <DrawnDiagram code={code} /> : <Source code={code} />}
+    </div>
+  );
 }
