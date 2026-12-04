@@ -23,7 +23,7 @@ class OutputBoundary extends Component<{ children: ReactNode }, { error: string 
   }
 }
 
-function sizeOf(output: DisplayOutput, mime: string): { width?: number; height?: number } {
+export function sizeOf(output: DisplayOutput, mime: string): { width?: number; height?: number } {
   const meta = output.metadata?.[mime];
   if (typeof meta !== "object" || meta === null) return {};
   const { width, height } = meta as { width?: unknown; height?: unknown };
@@ -34,7 +34,7 @@ function sizeOf(output: DisplayOutput, mime: string): { width?: number; height?:
 }
 
 /** KaTeX renders maths inside `$…$`; a bare LaTeX environment gets display delimiters. */
-function latexAsMarkdown(latex: string): string {
+export function latexAsMarkdown(latex: string): string {
   return latex.trimStart().startsWith("$") ? latex : `$$\n${latex}\n$$`;
 }
 

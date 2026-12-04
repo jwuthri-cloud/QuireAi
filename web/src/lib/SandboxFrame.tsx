@@ -9,9 +9,8 @@ import { type Scheme, useTheme } from "./theme";
 
 const MAX_FRAME_HEIGHT = 1200;
 
-function frameDocument(html: string, scheme: Scheme): string {
-  const css = getComputedStyle(document.documentElement);
-  const token = (name: string) => css.getPropertyValue(name).trim();
+/** The whole document of a frame. `token` gives the value of a design token (`--ink-1`) in the theme. */
+export function frameDocument(html: string, scheme: Scheme, token: (name: string) => string): string {
   return `<!doctype html>
 <html>
 <head>
@@ -52,7 +51,10 @@ export function SandboxFrame({ html, title }: SandboxFrameProps) {
   const [height, setHeight] = useState(120);
   // The frame takes its text colour from the page's tokens, so it is rebuilt for every theme, not only
   // when dark turns to light.
-  const document_ = useMemo(() => frameDocument(html, theme.scheme), [html, theme]);
+  const document_ = useMemo(() => {
+    const css = getComputedStyle(document.documentElement);
+    return frameDocument(html, theme.scheme, (name) => css.getPropertyValue(name).trim());
+  }, [html, theme]);
 
   useEffect(() => {
     const onMessage = (event: MessageEvent<unknown>) => {
@@ -77,6 +79,20 @@ export function inlineScript(code: string): string {
   return `<script>${code}</script>`;
 }
 
+/** The code of a library file this app serves, fetched once. A failed fetch is tried again next time. */
+export function loadLibrary(assetUrl: string): Promise<string> {
+  let text = libraries.get(assetUrl);
+  if (text === undefined) {
+    text = fetch(assetUrl).then((response) => {
+      if (!response.ok) throw new Error(`the server answered ${response.status}`);
+      return response.text();
+    });
+    text.catch(() => libraries.delete(assetUrl));
+    libraries.set(assetUrl, text);
+  }
+  return text;
+}
+
 /**
  * A library file this app serves, as an inline script tag for a frame. Null while it loads.
  * The frame cannot load the file itself: it has no origin, and browsers refuse such a frame's requests to
@@ -85,19 +101,10 @@ export function inlineScript(code: string): string {
 export function useInlineLibrary(assetUrl: string): { script: string | null; error: string | null } {
   const [state, setState] = useState<{ script: string | null; error: string | null }>({ script: null, error: null });
   useEffect(() => {
-    let text = libraries.get(assetUrl);
-    if (text === undefined) {
-      text = fetch(assetUrl).then((response) => {
-        if (!response.ok) throw new Error(`the server answered ${response.status}`);
-        return response.text();
-      });
-      libraries.set(assetUrl, text);
-    }
     let live = true;
-    text.then(
+    loadLibrary(assetUrl).then(
       (code) => live && setState({ script: inlineScript(code), error: null }),
       (error: unknown) => {
-        libraries.delete(assetUrl); // so the next output tries again
         if (live) setState({ script: null, error: error instanceof Error ? error.message : String(error) });
       },
     );

@@ -1,0 +1,433 @@
+/* export.css — the exported notebook file: the paper theme's tokens (tokens.css comes first), system fonts,
+   one column, and print rules for a PDF. The class names are the app's, so the rules read the same. */
+
+* {
+  box-sizing: border-box;
+}
+html {
+  -webkit-text-size-adjust: 100%;
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink-1);
+  font-family: var(--font-ui);
+  font-size: var(--t-md);
+}
+pre,
+code {
+  font-family: var(--font-mono);
+}
+
+.page {
+  max-width: calc(var(--col-w) + 2 * var(--s8));
+  margin: 0 auto;
+  padding: var(--s10) var(--s8) var(--s12);
+}
+.page-head {
+  margin-bottom: var(--s6);
+  padding-bottom: var(--s3);
+  border-bottom: 1px solid var(--line);
+  font-size: var(--t-sm);
+  color: var(--ink-3);
+}
+.cell {
+  position: relative;
+  margin: 0 0 var(--s5);
+}
+.cell-count {
+  position: absolute;
+  right: 100%;
+  top: 11px;
+  margin-right: var(--s2);
+  font-family: var(--font-mono);
+  font-size: var(--t-xs);
+  color: var(--ink-4);
+  white-space: pre;
+}
+.kicker {
+  margin-bottom: var(--s1);
+  font-size: var(--t-xs);
+  font-weight: var(--w-med);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--accent-ink);
+}
+
+/* ---------- code ---------- */
+.code {
+  margin: 0;
+  padding: 11px 14px;
+  border-radius: var(--r-md);
+  background: var(--surface-1);
+  font-size: var(--t-code);
+  line-height: var(--lh-code);
+  color: var(--ink-1);
+  overflow-x: auto;
+  tab-size: 4;
+  white-space: pre;
+}
+.code:empty::before {
+  content: " ";
+}
+.code--raw {
+  color: var(--ink-2);
+}
+.tok-k {
+  color: var(--syn-keyword);
+}
+.tok-s {
+  color: var(--syn-string);
+}
+.tok-n {
+  color: var(--syn-number);
+}
+.tok-f {
+  color: var(--syn-func);
+}
+.tok-d {
+  color: var(--syn-keyword);
+}
+.tok-a {
+  color: var(--syn-keyword);
+}
+.tok-t {
+  color: var(--syn-func);
+}
+.tok-c {
+  color: var(--syn-comment);
+  font-style: italic;
+}
+
+/* ---------- outputs ---------- */
+.out {
+  margin-top: 10px;
+  padding: 0 14px;
+}
+.out + .out {
+  margin-top: 12px;
+}
+.out-stream {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 19px;
+  color: var(--ink-2);
+  white-space: pre-wrap;
+}
+.out-stderr {
+  color: var(--warn);
+}
+.out-note {
+  color: var(--ink-3);
+  font-style: italic;
+}
+.out-error {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  background: var(--bad-soft);
+  font-size: 12.5px;
+  line-height: 19px;
+  color: var(--ink-1);
+  white-space: pre-wrap;
+}
+.out-error .ename {
+  color: var(--bad);
+  font-weight: var(--w-semi);
+}
+.out-image {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--r-sm);
+}
+.out-frame {
+  display: block;
+  width: 100%;
+  height: 0; /* until the frame reports its own height: it then reports what it holds, not its room */
+  border: 0;
+  background: transparent;
+}
+.out-html {
+  overflow-x: auto;
+  color: var(--ink-1);
+}
+.out-html table {
+  border-collapse: collapse;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 19px;
+  font-variant-numeric: tabular-nums;
+}
+.out-html th,
+.out-html td {
+  padding: 5px 18px 5px 0;
+  text-align: right;
+  white-space: nowrap;
+}
+.out-html thead th {
+  font-family: var(--font-ui);
+  font-size: var(--t-xs);
+  font-weight: var(--w-med);
+  color: var(--ink-3);
+  border-bottom: 1px solid var(--line-2);
+}
+.out-html tbody td,
+.out-html tbody th {
+  border-bottom: 1px solid var(--line);
+}
+.out-html tbody th {
+  font-weight: var(--w-reg);
+  color: var(--ink-4);
+}
+.out-html a {
+  color: var(--accent-ink);
+}
+
+/* ---------- prose: text cells, answers, markdown outputs ---------- */
+.prose {
+  max-width: 70ch;
+  padding: 4px 14px;
+  font-size: var(--t-prose);
+  line-height: var(--lh-prose);
+  color: var(--ink-1);
+}
+.out .prose {
+  padding: 0;
+}
+.prose > :first-child {
+  margin-top: 0;
+}
+.prose > :last-child {
+  margin-bottom: 0;
+}
+.prose h1,
+.prose h2,
+.prose h3 {
+  font-family: var(--font-display);
+  font-weight: 400;
+}
+.prose h1 {
+  margin: 10px 0 6px;
+  font-size: var(--d-lg);
+  line-height: 1.08;
+}
+.prose h2 {
+  margin: 18px 0 4px;
+  font-size: var(--d-md);
+  line-height: 1.15;
+}
+.prose h3 {
+  margin: 16px 0 2px;
+  font-size: var(--d-sm);
+  line-height: 1.2;
+}
+.prose h4,
+.prose h5,
+.prose h6 {
+  margin: 16px 0 2px;
+  font-size: 1em;
+  font-weight: var(--w-semi);
+}
+.prose p,
+.prose ul,
+.prose ol {
+  margin: 8px 0;
+}
+.prose ul,
+.prose ol {
+  padding-left: 22px;
+}
+.prose li {
+  margin: 3px 0;
+}
+.prose strong {
+  font-weight: var(--w-semi);
+}
+.prose a {
+  color: var(--accent-ink);
+  text-decoration-color: var(--accent-line);
+  text-underline-offset: 2px;
+}
+.prose code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--surface-2);
+  font-size: 0.86em;
+}
+.prose pre {
+  margin: 10px 0;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  background: var(--surface-1);
+  font-size: 12.5px;
+  line-height: 19px;
+  overflow-x: auto;
+}
+.prose pre code {
+  padding: 0;
+  background: none;
+  font-size: inherit;
+}
+.prose blockquote {
+  margin: 10px 0;
+  padding: 0 0 0 14px;
+  border-left: 2px solid var(--line-2);
+  color: var(--ink-2);
+}
+.prose hr {
+  margin: 18px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.prose img {
+  max-width: 100%;
+}
+.prose table {
+  margin: 10px 0;
+  border-collapse: collapse;
+  font-size: var(--t-md);
+}
+.prose th,
+.prose td {
+  padding: 5px 16px 5px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+.prose th {
+  font-weight: var(--w-med);
+  color: var(--ink-2);
+  border-bottom-color: var(--line-2);
+}
+/* KaTeX writes MathML here: the browser draws it with its own maths font, which runs small. */
+.prose math {
+  font-size: 1.1em;
+}
+.prose math[display="block"] {
+  margin: 10px 0;
+  overflow-x: auto;
+  font-size: 1.25em;
+}
+.mermaid-block {
+  margin: 10px 0;
+}
+
+/* ---------- questions to Claude, and the arms ---------- */
+.cell--agent {
+  padding: var(--s3) 0 var(--s3) var(--s4);
+  border-left: 2px solid var(--accent-line);
+}
+.cell--agent .kicker {
+  padding-left: 14px;
+}
+.ask {
+  margin-bottom: var(--s2);
+  padding: 0 14px;
+  font-size: var(--t-lg);
+  font-weight: var(--w-med);
+  white-space: pre-wrap;
+}
+.mention {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}
+.cell--agent > .out-note {
+  padding: 0 14px;
+}
+.arms {
+  margin: 0 0 var(--s6);
+  padding: var(--s4);
+  border-radius: var(--r-lg);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+/* The block's own lines start where the text of its cells starts. */
+.arms > .kicker,
+.arms-goal,
+.arm-label,
+.arm-task {
+  padding: 0 14px;
+}
+.arms-goal {
+  margin-bottom: var(--s3);
+  font-size: var(--t-lg);
+  font-weight: var(--w-med);
+}
+.arm {
+  padding-top: var(--s3);
+  border-top: 1px solid var(--line);
+}
+.arm-label {
+  margin: 0 0 var(--s1);
+  font-size: var(--t-lg);
+  font-weight: var(--w-semi);
+}
+.arm-letter {
+  display: inline-block;
+  min-width: 20px;
+  padding: 0 5px;
+  border-radius: var(--r-sm);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  text-align: center;
+}
+.arm-task {
+  margin: 0 0 var(--s3);
+  color: var(--ink-2);
+  white-space: pre-wrap;
+}
+
+/* ---------- print: a PDF from the browser ---------- */
+@page {
+  margin: 16mm 14mm;
+}
+@media print {
+  html,
+  body {
+    background: #fff;
+  }
+  body {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .page {
+    max-width: none;
+    padding: 0 0 0 var(--s8); /* room for the run counts */
+  }
+  /* Nothing is cut off on paper: long lines wrap, and scrolled boxes show all they hold. */
+  .code,
+  .prose pre,
+  .out-html {
+    overflow: visible;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .out-html {
+    white-space: normal;
+  }
+  .prose math[display="block"] {
+    overflow: visible;
+  }
+  img,
+  iframe,
+  .mermaid-block,
+  .prose table,
+  .out-html table {
+    break-inside: avoid;
+  }
+  .prose h1,
+  .prose h2,
+  .prose h3,
+  .prose h4,
+  .kicker,
+  .arm-label {
+    break-after: avoid;
+  }
+  .ask,
+  .arm-task {
+    break-inside: avoid;
+  }
+}

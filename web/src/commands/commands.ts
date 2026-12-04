@@ -1,5 +1,6 @@
 /** Every action of the notebook, by id. The keyboard, the palette and the buttons all go through here. */
 
+import { runExport } from "../export/run";
 import { THEMES, nextTheme, setTheme } from "../lib/theme";
 import { type Place, armOf, blockAt, blockOf, home, mainCells, sameArm } from "../notebook/arms";
 import type { DrawerTab, UiActions, UiState } from "../notebook/ui";
@@ -223,6 +224,9 @@ export const COMMANDS: readonly Command[] = [
   { id: "kernel.restart", title: "Restart kernel", keys: "0 0", run: (ctx) => ctx.client.kernel("restart") },
   { id: "kernel.shutdown", title: "Shut down the kernel", run: (ctx) => ctx.client.kernel("shutdown") },
   { id: "notebook.save", title: "Save notebook", keys: "⌘S", run: (ctx) => void ctx.client.save() },
+  { id: "export.py", title: "Export as a Python script (.py)", run: (ctx) => runExport("py", ctx.state, ctx.client) },
+  { id: "export.html", title: "Export as an HTML file", run: (ctx) => runExport("html", ctx.state, ctx.client) },
+  { id: "export.pdf", title: "Export as PDF (print)", run: (ctx) => runExport("pdf", ctx.state, ctx.client) },
   { id: "claude.focus", title: "Ask Claude in the side panel", keys: "⌘K", run: (ctx) => ctx.focusComposer() },
   { id: "claude.interrupt", title: "Stop Claude", run: (ctx) => ctx.client.interruptAgent() },
   { id: "claude.new-chat", title: "Start a new chat with Claude", run: (ctx) => ctx.client.newChat() },

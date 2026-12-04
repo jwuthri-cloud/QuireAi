@@ -48,7 +48,8 @@
   height: 38px;
   padding: 0 var(--s4) 0 var(--s5);
   border-bottom: 1px solid var(--line);
-  overflow: hidden;
+  /* A narrow window cuts the row off at the side; a menu of the row still hangs below it. */
+  overflow-x: clip;
 }
 .toolbar .grow {
   flex: 1;
