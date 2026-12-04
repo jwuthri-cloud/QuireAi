@@ -1,7 +1,6 @@
 /** The docked Claude panel: the chats of this notebook, the timeline of the open one (cells and panel
  * share it) and the composer. */
 
-import { SquarePen } from "lucide-react";
 import { type RefObject, useEffect, useRef } from "react";
 import { PromptText, TurnBody, turnStatusText } from "../agent/TurnBody";
 import type { EditorHandle } from "../editor/CodeEditor";
@@ -9,7 +8,6 @@ import type { MentionData } from "../editor/mentions";
 import { type UiState, useUiActions } from "../notebook/ui";
 import type { AgentState, ContextReport, Turn } from "../protocol/types";
 import type { NotebookState } from "../sync/reducer";
-import { useClient } from "../sync/store";
 import { ChatMenu } from "./ChatMenu";
 import { Composer } from "./Composer";
 import { FileChip } from "./FileChip";
@@ -85,7 +83,6 @@ interface PanelProps {
 
 export function Panel({ state, ui, composer, mentions }: PanelProps) {
   const { agent, turns } = state;
-  const client = useClient();
   const timeline = useRef<HTMLDivElement>(null);
   const pinnedToEnd = useRef(true);
 
@@ -108,15 +105,6 @@ export function Panel({ state, ui, composer, mentions }: PanelProps) {
           </span>
         )}
         <WindowPill agent={agent} />
-        <button
-          className="icon-btn"
-          aria-label="New chat"
-          title="New chat. This one stays in the list. Same as /clear."
-          disabled={agent.busy || !agent.available || turns.length === 0}
-          onClick={() => client.newChat()}
-        >
-          <SquarePen />
-        </button>
       </div>
       <div
         className="timeline"

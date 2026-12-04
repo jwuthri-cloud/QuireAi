@@ -131,7 +131,7 @@ variables and operators each get their own colour. The choice is kept in the bro
 ### Chats
 
 A notebook can have many chats. The panel header names the open one; its menu reopens earlier ones with
-their timeline and Claude's memory. The pencil button or `/clear` starts a new chat. Chats live in
+their timeline and Claude's memory. "New chat" in that menu, or `/clear`, starts a new chat. Chats live in
 `~/.quire/sessions/`, never in the notebook.
 
 ## Project layout

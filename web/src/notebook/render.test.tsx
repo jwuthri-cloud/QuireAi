@@ -215,10 +215,10 @@ describe("Panel", () => {
     expect(html).toContain("new session");
   });
 
-  it("names the open chat in the header and offers a new one", () => {
+  it("names the open chat in the header; a new chat starts from its menu, not from a second button", () => {
     const html = render(INITIAL_UI, "panel");
     expect(html).toContain('<span class="name">New chat</span>');
-    expect(html).toContain('aria-label="New chat"');
+    expect(html).not.toContain('aria-label="New chat"');
     const chats = [
       { id: "a", title: "why is the loss flat?", updated_at: 1, turns: 2 },
       { id: "b", title: "", updated_at: 2, turns: 0 },

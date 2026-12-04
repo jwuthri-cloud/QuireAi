@@ -241,10 +241,6 @@
 .panel-head .pill--warn {
   color: var(--warn);
 }
-.panel-head .icon-btn:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
 
 /* the chats of this notebook */
 .chat-menu-anchor {
