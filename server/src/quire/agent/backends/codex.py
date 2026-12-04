@@ -35,6 +35,7 @@ from .base import (
     TextStarted,
     ToolEnded,
     ToolStarted,
+    prompt_for,
 )
 from .rpc import RpcClosed, RpcError, RpcProcess
 
@@ -250,7 +251,7 @@ class CodexSession:
                 "cwd": str(spec.cwd),
                 "approvalPolicy": "never",
                 "sandbox": "read-only",
-                "baseInstructions": spec.system_prompt,
+                "baseInstructions": prompt_for(CodexBackend.label, spec.system_prompt),
                 "config": overrides(self._endpoint),
             }
             if spec.model is not None:

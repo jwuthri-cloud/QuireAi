@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from quire import protocol as p
+from quire.agent.backends.base import prompt_for
 from quire.agent.backends.codex import LOGIN_FIX, NOT_INSTALLED, NOT_LOGGED_IN, CodexBackend
 from quire.agent.backends.opencode import NO_MODEL, OpencodeBackend
 from quire.agent.bridge import ToolBridge
@@ -134,7 +135,7 @@ async def test_a_text_turn_streams_with_the_system_prompt_and_only_the_notebook_
     if name == "codex":
         start = fake.received("thread/start")[0]["params"]
         assert (start["baseInstructions"], start["approvalPolicy"], start["sandbox"]) == (
-            SYSTEM_PROMPT,
+            prompt_for("Codex", SYSTEM_PROMPT),
             "never",
             "read-only",
         )
@@ -148,7 +149,10 @@ async def test_a_text_turn_streams_with_the_system_prompt_and_only_the_notebook_
         config = next(entry for entry in fake.entries() if "config" in entry)
         assert config["claude_code"] == "1"
         agent = config["config"]["agent"]["quire"]
-        assert agent["prompt"] == SYSTEM_PROMPT and agent["permission"] == {"*": "deny", "nb_*": "allow"}
+        assert agent["prompt"] == prompt_for("opencode", SYSTEM_PROMPT) and agent["permission"] == {
+            "*": "deny",
+            "nb_*": "allow",
+        }
         assert config["config"]["default_agent"] == "quire"
         sent = fake.received("session/prompt")[0]["params"]["prompt"][0]["text"]
         assert (state.context_used, state.context_max) == (1800, 200000)
@@ -337,7 +341,7 @@ async def test_arms_run_on_the_backend_of_the_chat(tmp_path, monkeypatch):
         for entry in fake.entries()
         if entry.get("in", {}).get("method") == "thread/start"
     ]
-    assert prompts.count(ARM_PROMPT) == 2  # each arm is its own Codex thread
+    assert prompts.count(prompt_for("Codex", ARM_PROMPT)) == 2  # each arm is its own Codex thread
     _, block = arms.blocks(room.store.nb.cells)[0]
     assert [entry.status for entry in block.arms] == ["done", "done"]
     await close(hub, bridge)

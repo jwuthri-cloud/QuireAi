@@ -6,7 +6,15 @@ from pathlib import Path
 
 from quire import protocol as p
 from quire.agent.backends import codex, opencode
-from quire.agent.backends.base import Ended, SessionSpec, Text, TextStarted, ToolEnded, ToolStarted
+from quire.agent.backends.base import (
+    Ended,
+    SessionSpec,
+    Text,
+    TextStarted,
+    ToolEnded,
+    ToolStarted,
+    prompt_for,
+)
 from quire.agent.bridge import Endpoint, ToolBridge
 from quire.agent.tools import SPECS
 
@@ -120,3 +128,9 @@ def test_opencode_config_denies_every_tool_but_the_notebook_ones():
     assert config["agent"]["quire"]["prompt"] == "the prompt" and config["default_agent"] == "quire"
     assert "secret" not in json.dumps(config)  # the token is in the environment only
     assert config["mcp"]["nb"]["headers"] == {"Authorization": "Bearer {env:QUIRE_MCP_TOKEN}"}
+
+
+def test_an_agent_that_is_not_claude_is_told_who_it_is():
+    prompt = prompt_for("Codex", "You are Claude, working inside Quire.")
+    assert prompt.startswith("You are Codex, not Claude.")
+    assert prompt.endswith("\n\nYou are Claude, working inside Quire.")  # the user's prompt is kept whole

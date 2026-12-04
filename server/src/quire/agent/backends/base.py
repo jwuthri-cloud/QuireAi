@@ -115,6 +115,18 @@ class SessionSpec:
     host: ToolHost
 
 
+def prompt_for(label: str, system_prompt: str) -> str:
+    """The system prompt for an agent that is not Claude.
+
+    The prompt is one text for every agent. It is written for Claude and the user may have edited it, so
+    it is not rewritten: a first line says who reads it.
+    """
+    return (
+        f"You are {label}, not Claude. The instructions below were written for Claude: "
+        f"where they say Claude, they mean you.\n\n{system_prompt}"
+    )
+
+
 class Session(Protocol):
     def send(self, content: Content) -> AsyncIterator[Event]:
         """Sends one user message and streams the answer. Raises BackendError when the CLI fails."""

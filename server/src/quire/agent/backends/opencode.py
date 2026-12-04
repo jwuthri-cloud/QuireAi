@@ -33,6 +33,7 @@ from .base import (
     TextStarted,
     ToolEnded,
     ToolStarted,
+    prompt_for,
 )
 from .rpc import RpcClosed, RpcError, RpcProcess
 
@@ -224,7 +225,9 @@ class OpencodeSession:
         env = {
             **os.environ,
             TOKEN_VARIABLE: self._endpoint.token,
-            "OPENCODE_CONFIG_CONTENT": json.dumps(config(self._endpoint, spec.system_prompt)),
+            "OPENCODE_CONFIG_CONTENT": json.dumps(
+                config(self._endpoint, prompt_for(OpencodeBackend.label, spec.system_prompt))
+            ),
             "OPENCODE_DISABLE_CLAUDE_CODE": "1",  # no CLAUDE.md and no skills from ~/.claude
         }
         self._process = RpcProcess(self._on_notify, self._on_request, self._on_exit)
