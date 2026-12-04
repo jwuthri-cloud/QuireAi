@@ -22,15 +22,15 @@ from collections import deque
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from claude_agent_sdk import ClaudeSDKClient, ClaudeSDKError
-
 from .. import protocol as p
 from ..context.ledger import Ledger
 from ..doc.checkpoint import TurnCheckpoint
 from ..doc.ops import CellMeta
 from .arms import Arms
 from .attachments import AttachmentError, to_blocks
-from .conversation import Connect, Conversation, Verdict, packet_for
+from .backends.base import BackendError
+from .backends.claude import NO_CLAUDE, ClaudeBackend, Connect
+from .conversation import Conversation, Verdict, packet_for
 from .prompt import PromptStore, version_of
 from .sidecar import SavedChat, SavedLedger, SavedState, Sidecar, new_chat_id, title_of
 from .tools import MAIN_SPECS, Kind, NotebookTools
@@ -39,9 +39,6 @@ if TYPE_CHECKING:
     from ..hub import Room
 
 ROTATE_AT = 0.6  # start a new Claude session when its context window is this full
-NO_CLAUDE = (
-    "The `claude` command was not found. Install Claude Code, set up its sign-in, then start Quire again."
-)
 BUSY = "Claude is working. Interrupt the turn first."
 
 
@@ -54,10 +51,12 @@ class NotebookAgent:
         model: str | None,
         folder: Path,
         prompts: PromptStore,
-        connect: Connect = ClaudeSDKClient,
+        connect: Connect | None = None,  # makes the Claude SDK client; tests pass a stand-in
     ) -> None:
         self.room = room
-        self.state = p.AgentState(available=cli_path is not None, reason=None if cli_path else NO_CLAUDE)
+        self._backend = ClaudeBackend(cli_path) if connect is None else ClaudeBackend(cli_path, connect)
+        info = self._backend.info
+        self.state = p.AgentState(available=info.available, reason=info.reason)
         self.turns: list[p.Turn] = []
         self._prompts = prompts
         self._prompt = prompts.text()  # the system prompt of this chat's Claude session
@@ -67,8 +66,7 @@ class NotebookAgent:
         self._ledger = Ledger()
         self._arms = Arms(
             room,
-            cli_path=cli_path,
-            connect=connect,
+            backend=lambda: self._backend,
             model=lambda: self._model,
             mode=lambda: self.state.mode,
             note=self._note,
@@ -77,8 +75,7 @@ class NotebookAgent:
         self._chat = Conversation(
             room,
             self._tools,
-            cli_path=cli_path,
-            connect=connect,
+            backend=self._backend,
             system_prompt=self._prompt,
             specs=MAIN_SPECS,
             policy=self._policy,
@@ -335,8 +332,8 @@ class NotebookAgent:
         started = time.monotonic()
         try:
             await self._converse(turn)
-        except (ClaudeSDKError, OSError) as error:
-            turn.error = f"{type(error).__name__}: {error}"
+        except (BackendError, OSError) as error:
+            turn.error = str(error) if isinstance(error, BackendError) else f"{type(error).__name__}: {error}"
             self._ledger.reset()  # Claude may not have seen the packet: send a full one next time
             await self._chat.drop()
         finally:
@@ -379,7 +376,7 @@ class NotebookAgent:
         resuming = not self._chat.connected and self._chat.session_id is not None
         try:
             await self._exchange(turn)
-        except ClaudeSDKError:
+        except BackendError:
             if not resuming:
                 raise
             turn.error = "resume failed"
@@ -396,11 +393,10 @@ class NotebookAgent:
         text = f"{packet}\n\n{turn.prompt}"
         files = self._attached.get(turn.id)
         self._chat.model, self._chat.system_prompt = self._model, self._prompt
-        usage = await self._chat.exchange(
+        self.state.context_used, self.state.context_max = await self._chat.exchange(
             turn, text if not files else [*files, {"type": "text", "text": text}]
         )
         self.state.session_turns += 1
-        self.state.context_used, self.state.context_max = usage.get("totalTokens"), usage.get("maxTokens")
         if turn.usage is not None:
             turn.usage.context_used, turn.usage.context_max = self.state.context_used, self.state.context_max
 
@@ -412,9 +408,8 @@ class NotebookAgent:
         self.state.context_used = None
 
     # ---- what the conversation reports ----
-    def _on_init(self, data: dict[str, Any]) -> None:
-        self.state.model = data.get("model")
-        self.state.login = data.get("apiKeySource")
+    def _on_init(self, model: str | None, login: str | None) -> None:
+        self.state.model, self.state.login = model, login
         self._publish_state()
 
     def _changed(self, turn: p.Turn) -> None:

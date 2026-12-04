@@ -240,6 +240,29 @@ export interface ChatInfo {
   turns: number;
 }
 
+// ---------------------------------------------------------------- agent backends
+// A chat runs on one agent CLI: Claude, Codex or opencode.
+
+export type BackendId = "claude" | "codex" | "opencode";
+
+/** A model the backend's CLI lists. `value` null is the CLI's own default. */
+export interface ModelOption {
+  value: string | null;
+  label: string;
+}
+
+export interface BackendInfo {
+  id: BackendId;
+  /** "Claude", "Codex", "opencode". */
+  label: string;
+  available: boolean;
+  /** Why it cannot run here, with the command that fixes it. */
+  reason: string | null;
+  models: ModelOption[];
+}
+
+// ----------------------------------------------------------------
+
 export interface AgentState {
   available: boolean;
   reason: string | null;

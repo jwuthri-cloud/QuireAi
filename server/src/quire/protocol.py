@@ -143,6 +143,30 @@ class ChatInfo(BaseModel):
     turns: int = 0
 
 
+# ---------------------------------------------------------------- agent backends
+# A chat runs on one agent CLI: Claude, Codex or opencode (quire.agent.backends).
+
+BackendId = Literal["claude", "codex", "opencode"]
+
+
+class ModelOption(BaseModel):
+    """A model the backend's CLI lists. `value` None is the CLI's own default."""
+
+    value: str | None
+    label: str
+
+
+class BackendInfo(BaseModel):
+    id: BackendId
+    label: str  # "Claude", "Codex", "opencode"
+    available: bool
+    reason: str | None = None  # why it cannot run here, with the command that fixes it
+    models: list[ModelOption] = Field(default_factory=list)
+
+
+# ----------------------------------------------------------------
+
+
 class AgentState(BaseModel):
     available: bool = True
     reason: str | None = None  # why Claude is not available (for example: `claude` not found)

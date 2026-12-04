@@ -17,8 +17,6 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from claude_agent_sdk import ClaudeSDKError
-
 from .. import protocol as p
 from ..context.ledger import Ledger
 from ..context.tokens import clip
@@ -27,7 +25,8 @@ from ..doc.checkpoint import TurnCheckpoint
 from ..doc.model import QUIRE, Cell
 from ..doc.ops import CellDelete, CellInsert, CellMeta, CellSource, OpError
 from ..kernel.session import EvaluationError, KernelDied
-from .conversation import Connect, Conversation, Verdict, packet_for, with_fix
+from .backends.base import Backend, BackendError
+from .conversation import Conversation, Verdict, packet_for
 from .prompt import ARM_PROMPT
 from .tools import ARM_SPECS, Kind, NotebookTools, ToolError
 
@@ -58,15 +57,13 @@ class Arms:
         self,
         room: "Room",
         *,
-        cli_path: str | None,
-        connect: Connect,
+        backend: Callable[[], Backend],
         model: Callable[[], str | None],
         mode: Callable[[], p.PermissionMode],
         note: Callable[[str | None, str | None, str], None],
     ) -> None:
         self.room = room
-        self._cli_path = cli_path
-        self._connect = connect
+        self._backend = backend  # the backend of the chat that starts a block: its arms run on it too
         self._model = model
         self._mode = mode
         self._note = note  # (asking cell, asking turn, text): adds a line to the answer that started a block
@@ -138,8 +135,7 @@ class Arms:
         conversation = Conversation(
             self.room,
             tools,
-            cli_path=self._cli_path,
-            connect=self._connect,
+            backend=self._backend(),
             system_prompt=ARM_PROMPT,
             specs=ARM_SPECS,
             policy=self._policy,
@@ -173,8 +169,10 @@ class Arms:
                 f"Goal of all arms: {block.goal}\nYour approach: {arm.instruction}\n</arm>"
             )
             await conversation.exchange(turn, f"{packet}\n\n{task}")
-        except (ClaudeSDKError, OSError, OpError) as error:  # OpError: the block went away meanwhile
-            turn.error = with_fix(f"{type(error).__name__}: {error}")
+        except BackendError as error:
+            turn.error = conversation.backend.fix(str(error))
+        except (OSError, OpError) as error:  # OpError: the block went away meanwhile
+            turn.error = conversation.backend.fix(f"{type(error).__name__}: {error}")
         finally:
             stopped = run.stopped or conversation.interrupted
             turn.status = "interrupted" if stopped else "error" if turn.error else "done"
