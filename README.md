@@ -69,14 +69,26 @@ ssh -N -L N:127.0.0.1:N host
 | `a` / `b` | insert cell above / below |
 | `x` / `v` | cut cell / paste it below (`Cmd+X`, `Cmd+C`, `Cmd+V` work too) |
 | `d d` / `z` | delete cell / put the deleted cell back |
+| `y` / `m` / `r` | change the cell to code / text / raw |
 | `c` | ask Claude here (new agent cell) |
 | `o` | collapse or expand a question for Claude |
 | `Cmd+K` | ask in the panel |
+| `Cmd+J` | show or hide the terminal |
 | `Cmd+Shift+P` | all commands |
 | `Shift+Tab` (in panel) | switch permission mode |
 
 The toolbar above the notebook has the same actions as buttons: run, run all, stop and restart the kernel,
 add a cell, cut / copy / paste, move, and the kind of the selected cell. "Commands" opens the full list.
+
+### Terminal
+
+`Cmd+J`, or "Terminal" in the toolbar, opens a shell under the notebook. It is your login shell, in the
+notebook's folder, on the machine that runs Quire (so on the remote machine when Quire runs there).
+
+- Each notebook has one. It keeps running when you hide it, reload the page or lose the connection, and
+  shows its recent output when you come back. "End shell" ends it; so does stopping Quire.
+- Only you reach it: it is behind the same login as the notebook. Claude has no access to it.
+- macOS and Linux only.
 
 ### Prompts
 

@@ -299,3 +299,18 @@ export interface FileList {
   root: string;
   files: { path: string; modified: number }[];
 }
+
+// ---------------------------------------------------------------- the terminal's own socket
+// The browser sends these as JSON text. The server sends the terminal's output as binary frames, and
+// one `TerminalExit` as JSON text when the shell has ended.
+
+export type TerminalMessage =
+  | { t: "in"; data: string }
+  | { t: "size"; cols: number; rows: number }
+  | { t: "end" };
+
+export interface TerminalExit {
+  t: "exit";
+  /** Negative: the shell was ended by that signal. */
+  code: number | null;
+}

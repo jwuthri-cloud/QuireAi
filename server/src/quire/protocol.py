@@ -392,3 +392,35 @@ ServerMessage = (
     | ContextMessage
     | ErrorMessage
 )
+
+# ---------------------------------------------------------------- the terminal's own socket
+# Browser -> server: these messages, as JSON text. Server -> browser: the terminal's output as binary
+# frames, and one `TerminalExit` as JSON text when the shell has ended.
+
+
+class TerminalInput(BaseModel):
+    """What the user typed or pasted."""
+
+    t: Literal["in"] = "in"
+    data: str = Field(max_length=1_000_000)
+
+
+class TerminalSize(BaseModel):
+    t: Literal["size"] = "size"
+    cols: int = Field(ge=1, le=1000)
+    rows: int = Field(ge=1, le=1000)
+
+
+class TerminalEnd(BaseModel):
+    """End the shell, as closing a terminal window does."""
+
+    t: Literal["end"] = "end"
+
+
+TerminalMessage = Annotated[TerminalInput | TerminalSize | TerminalEnd, Field(discriminator="t")]
+TERMINAL_MESSAGE: TypeAdapter[TerminalMessage] = TypeAdapter(TerminalMessage)
+
+
+class TerminalExit(BaseModel):
+    t: Literal["exit"] = "exit"
+    code: int | None  # negative: the shell was ended by that signal

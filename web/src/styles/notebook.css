@@ -3,7 +3,7 @@
 .app {
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--panel-w);
-  grid-template-rows: var(--top-h) auto minmax(0, 1fr); /* top bar, toolbar, notebook */
+  grid-template-rows: var(--top-h) auto minmax(0, 1fr) auto; /* top bar, toolbar, notebook, terminal */
   height: 100vh;
 }
 
@@ -90,6 +90,10 @@
 .toolbar .icon-btn:disabled:hover {
   background: none;
   color: var(--ink-3);
+}
+.toolbar .icon-btn[aria-pressed="true"] {
+  background: var(--surface-2);
+  color: var(--ink-1);
 }
 .toolbar .tool-text {
   display: inline-flex;

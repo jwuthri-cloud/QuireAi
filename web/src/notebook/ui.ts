@@ -12,6 +12,8 @@ export interface UiState {
   focusPoint: Point | null;
   palette: boolean;
   panel: boolean;
+  /** The terminal drawer is shown. Its shell runs on the server whether it is shown or not. */
+  terminal: boolean;
   /** The turn whose context packet the panel shows open. */
   inspector: string | null;
 }
@@ -23,6 +25,7 @@ export type UiEvent =
   | { type: "blurred"; id: string }
   | { type: "palette"; open: boolean }
   | { type: "panel"; open: boolean }
+  | { type: "terminal"; open: boolean }
   | { type: "inspect"; turn: string | null };
 
 export const INITIAL_UI: UiState = {
@@ -31,6 +34,7 @@ export const INITIAL_UI: UiState = {
   focusPoint: null,
   palette: false,
   panel: true,
+  terminal: false,
   inspector: null,
 };
 
@@ -52,6 +56,8 @@ export function reduceUi(state: UiState, event: UiEvent): UiState {
       return { ...state, palette: event.open };
     case "panel":
       return { ...state, panel: event.open };
+    case "terminal":
+      return { ...state, terminal: event.open };
     case "inspect":
       return { ...state, inspector: event.turn, panel: event.turn === null ? state.panel : true };
   }

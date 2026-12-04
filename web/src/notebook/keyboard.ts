@@ -22,6 +22,7 @@ export function globalKey(input: KeyInput): string | null {
   const key = input.key.toLowerCase();
   if (key === "s" && !input.shift) return "notebook.save";
   if (key === "k" && !input.shift) return "claude.focus";
+  if (key === "j" && !input.shift) return "view.terminal";
   if (key === "p" && input.shift) return "view.palette";
   return null;
 }
@@ -39,6 +40,7 @@ const SINGLE: Record<string, string> = {
   c: "cell.ask-below",
   m: "cell.to-markdown",
   y: "cell.to-code",
+  r: "cell.to-raw",
   o: "cell.collapse",
   x: "cell.cut",
   v: "cell.paste",

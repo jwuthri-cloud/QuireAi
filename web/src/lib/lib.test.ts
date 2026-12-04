@@ -114,6 +114,7 @@ describe("keyboard", () => {
   it("keeps global shortcuts apart", () => {
     expect(globalKey(key("s", { mod: true }))).toBe("notebook.save");
     expect(globalKey(key("K", { mod: true }))).toBe("claude.focus");
+    expect(globalKey(key("j", { mod: true }))).toBe("view.terminal");
     expect(globalKey(key("P", { mod: true, shift: true }))).toBe("view.palette");
     expect(globalKey(key("s"))).toBeNull();
   });

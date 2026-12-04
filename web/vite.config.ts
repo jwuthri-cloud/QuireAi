@@ -15,6 +15,7 @@ export default defineConfig({
     proxy: {
       "/api": SERVER,
       "/ws": { target: SERVER, ws: true },
+      "/terminal": { target: SERVER, ws: true },
     },
   },
 });

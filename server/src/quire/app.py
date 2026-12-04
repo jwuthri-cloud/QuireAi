@@ -22,10 +22,12 @@ from .auth import Access
 from .doc import ipynb
 from .doc.model import Cell, Notebook
 from .hub import Agent, Connection, Hub, NotebookPathError, Room
+from .terminal import Terminals
 
 log = logging.getLogger("quire")
 
 SKIPPED_FOLDERS = {"node_modules", "__pycache__", "site-packages"}
+TERMINAL_BACKLOG_BYTES = 1024 * 1024  # output waiting for one page; above this the terminal stops reading
 MAX_LISTED = 500
 
 
@@ -64,6 +66,7 @@ def create_app(
     root: Path, access: Access, make_agent: Callable[[Room], Agent], web_dist: Path | None
 ) -> Starlette:
     hub = Hub(root, make_agent)
+    terminals = Terminals()
 
     def refused(request: Request) -> Response | None:
         if not access.origin_ok(request.headers):
@@ -140,9 +143,73 @@ def create_app(
             writer.cancel()
             room.leave(connection)
 
+    async def terminal(websocket: WebSocket) -> None:
+        """The shell of a notebook. See quire.terminal and the terminal messages in quire.protocol."""
+        if not (access.origin_ok(websocket.headers) and access.logged_in(websocket.cookies)):
+            await websocket.close(code=4401, reason="not logged in")
+            return
+        try:
+            notebook = hub.resolve(websocket.query_params.get("path", ""))
+        except NotebookPathError as error:
+            await websocket.close(code=4404, reason=str(error)[:120])
+            return
+        await websocket.accept()
+        shell = await terminals.of(notebook)
+        outbox: asyncio.Queue[bytes | None] = asyncio.Queue()
+        waiting = 0  # bytes in the outbox
+        held = False
+
+        def on_output(data: bytes | None) -> None:
+            nonlocal waiting, held
+            outbox.put_nowait(data)
+            waiting += len(data or b"")
+            if waiting > TERMINAL_BACKLOG_BYTES and not held:
+                held = True
+                shell.hold()
+
+        def caught_up() -> None:
+            nonlocal held
+            if held:
+                held = False
+                shell.release()
+
+        async def write() -> None:
+            nonlocal waiting
+            while True:
+                data = await outbox.get()
+                if data is None:
+                    await websocket.send_text(p.TerminalExit(code=shell.exit_code).model_dump_json())
+                    continue
+                await websocket.send_bytes(data)
+                waiting -= len(data)
+                if waiting == 0:
+                    caught_up()
+
+        await websocket.send_bytes(shell.attach(on_output))
+        writer = asyncio.create_task(write())
+        try:
+            while True:
+                message = p.TERMINAL_MESSAGE.validate_json(await websocket.receive_text())
+                match message:
+                    case p.TerminalInput():
+                        shell.write(message.data.encode())
+                    case p.TerminalSize():
+                        shell.resize(message.cols, message.rows)
+                    case p.TerminalEnd():
+                        await shell.end()
+        except WebSocketDisconnect:
+            pass
+        except ValidationError:
+            await websocket.close(code=4400, reason="message not understood")
+        finally:
+            writer.cancel()
+            shell.detach(on_output)
+            caught_up()
+
     @contextlib.asynccontextmanager
     async def lifespan(app: Starlette) -> AsyncIterator[None]:
         yield
+        await terminals.close()
         await hub.close()
 
     routes = [
@@ -150,6 +217,7 @@ def create_app(
         Route("/api/files", files),
         Route("/api/notebooks", create_notebook, methods=["POST"]),
         WebSocketRoute("/ws", socket),
+        WebSocketRoute("/terminal", terminal),
     ]
     if web_dist is not None:
         routes.append(Mount("/", StaticFiles(directory=web_dist, html=True)))

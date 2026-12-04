@@ -13,6 +13,7 @@ export interface CommandContext {
   ui: UiState;
   actions: UiActions;
   setPanel(open: boolean): void;
+  setTerminal(open: boolean): void;
   focusComposer(): void;
 }
 
@@ -130,7 +131,7 @@ export const COMMANDS: readonly Command[] = [
   { id: "cell.move-down", title: "Move cell down", run: (ctx) => move(ctx, 1) },
   { id: "cell.to-code", title: "Change cell to code", keys: "y", run: withSelected((ctx, cell) => void ctx.client.setKind(cell.id, "code")) },
   { id: "cell.to-markdown", title: "Change cell to text", keys: "m", run: withSelected((ctx, cell) => void ctx.client.setKind(cell.id, "markdown")) },
-  { id: "cell.to-raw", title: "Change cell to raw", run: withSelected((ctx, cell) => void ctx.client.setKind(cell.id, "raw")) },
+  { id: "cell.to-raw", title: "Change cell to raw", keys: "r", run: withSelected((ctx, cell) => void ctx.client.setKind(cell.id, "raw")) },
   { id: "cell.to-agent", title: "Change cell to a question for Claude", run: withSelected((ctx, cell) => void ctx.client.setKind(cell.id, "agent")) },
   { id: "cell.pin", title: "Pin cell: always in Claude's context (toggle)", run: (ctx) => toggleFlag(ctx, "pinned") },
   { id: "cell.hide", title: "Hide cell from Claude (toggle)", run: (ctx) => toggleFlag(ctx, "hidden") },
@@ -155,6 +156,7 @@ export const COMMANDS: readonly Command[] = [
   { id: "claude.mode-ask", title: "Claude may: edit and run after asking", run: (ctx) => ctx.client.setMode("ask") },
   { id: "claude.mode-auto", title: "Claude may: edit and run without asking", run: (ctx) => ctx.client.setMode("auto") },
   { id: "view.panel", title: "Show or hide the Claude panel", run: (ctx) => ctx.setPanel(!ctx.ui.panel) },
+  { id: "view.terminal", title: "Show or hide the terminal", keys: "⌘J", run: (ctx) => ctx.setTerminal(!ctx.ui.terminal) },
   { id: "view.theme", title: "Switch to the next theme", run: () => nextTheme() },
   ...THEMES.map((theme) => ({ id: `theme.${theme.id}`, title: `Theme: ${theme.name}`, run: () => setTheme(theme.id) })),
   { id: "view.palette", title: "Show all commands", keys: "⌘⇧P", run: (ctx) => ctx.actions.setPalette(true) },

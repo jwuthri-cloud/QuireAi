@@ -1,6 +1,6 @@
 /** One open notebook: connects the sync client, owns the view state and the keyboard. */
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef } from "react";
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef } from "react";
 import { Palette } from "../commands/Palette";
 import { execute } from "../commands/commands";
 import type { EditorHandle } from "../editor/CodeEditor";
@@ -16,7 +16,11 @@ import { TopBar } from "./TopBar";
 import { commandKey, globalKey } from "./keyboard";
 import { INITIAL_UI, type UiActions, UiActionsContext, type UiState, reduceUi } from "./ui";
 
+// The terminal brings its own library: it is fetched when the terminal is first shown.
+const TerminalPane = lazy(() => import("../terminal/TerminalPane"));
+
 const PANEL_KEY = "quire.panel";
+const TERMINAL_KEY = "quire.terminal";
 const CHORD_MS = 1000;
 const IS_MAC = navigator.userAgent.includes("Mac");
 
@@ -27,15 +31,19 @@ function socketUrl(path: string): string {
 
 function initialUi(): UiState {
   try {
-    return { ...INITIAL_UI, panel: localStorage.getItem(PANEL_KEY) !== "hidden" };
+    return {
+      ...INITIAL_UI,
+      panel: localStorage.getItem(PANEL_KEY) !== "hidden",
+      terminal: localStorage.getItem(TERMINAL_KEY) === "shown",
+    };
   } catch {
     return INITIAL_UI; // storage blocked: the panel starts open
   }
 }
 
-function rememberPanel(open: boolean): void {
+function remember(key: string, open: boolean): void {
   try {
-    localStorage.setItem(PANEL_KEY, open ? "shown" : "hidden");
+    localStorage.setItem(key, open ? "shown" : "hidden");
   } catch {
     // Storage blocked: the choice lasts for this visit only.
   }
@@ -108,8 +116,12 @@ export function NotebookPage({ path }: { path: string }) {
           ui: cell === undefined ? current : { ...current, selected: cell },
           actions: self,
           setPanel(open) {
-            rememberPanel(open);
+            remember(PANEL_KEY, open);
             dispatch({ type: "panel", open });
+          },
+          setTerminal(open) {
+            remember(TERMINAL_KEY, open);
+            dispatch({ type: "terminal", open });
           },
           focusComposer() {
             dispatch({ type: "panel", open: true });
@@ -151,7 +163,9 @@ export function NotebookPage({ path }: { path: string }) {
         selection: !(window.getSelection()?.isCollapsed ?? true),
       };
       const everywhere = globalKey(input);
-      if (everywhere !== null) {
+      // In the terminal the keys belong to the shell; only the terminal's own shortcut still works.
+      const inTerminal = event.target instanceof Element && event.target.closest(".terminal") !== null;
+      if (everywhere !== null && (!inTerminal || everywhere === "view.terminal")) {
         event.preventDefault();
         actions.run(everywhere);
         return;
@@ -187,6 +201,11 @@ export function NotebookPage({ path }: { path: string }) {
               <Banners runtime={view.state.runtime} />
               <Notebook state={view.state} drafts={view.drafts} ui={ui} mentions={mentions} />
             </main>
+            {ui.terminal && (
+              <Suspense fallback={null}>
+                <TerminalPane path={path} onHide={() => actions.run("view.terminal")} />
+              </Suspense>
+            )}
             <Panel state={view.state} ui={ui} composer={composer} mentions={mentions} />
           </div>
           {ui.palette && <Palette />}

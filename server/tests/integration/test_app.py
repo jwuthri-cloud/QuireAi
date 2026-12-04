@@ -127,3 +127,63 @@ async def test_socket_sends_a_snapshot_and_echoes_edits(served):
         )
         notices = [json.loads(await ws.recv()) for _ in range(3)]
         assert [n["t"] for n in notices if n["t"] == "error"] == ["error", "error"]  # the socket stays open
+
+
+async def read_until(socket, needle: bytes) -> bytes:
+    """The terminal's output up to and including `needle`."""
+    seen = b""
+    async with asyncio.timeout(10):
+        while needle not in seen:
+            frame = await socket.recv()
+            assert isinstance(frame, bytes), f"the shell ended early: {frame}"
+            seen += frame
+    return seen
+
+
+async def test_terminal_is_a_shell_in_the_notebooks_folder_that_outlives_the_page(served, monkeypatch):
+    monkeypatch.setenv("SHELL", "/bin/sh")
+    base, access, root = served
+    with pytest.raises(websockets.exceptions.InvalidStatus):
+        await websockets.connect(f"ws://{base}/terminal?path=a.ipynb")  # no cookie
+    cookie = await login(base, access)
+    headers = {"Cookie": cookie}
+    with pytest.raises(websockets.exceptions.InvalidStatus):
+        await websockets.connect(f"ws://{base}/terminal?path=../a.ipynb", additional_headers=headers)
+
+    def send(socket, **message):
+        return socket.send(json.dumps(message))
+
+    async with websockets.connect(f"ws://{base}/terminal?path=a.ipynb", additional_headers=headers) as page:
+        assert await page.recv() == b""  # a new shell: nothing to replay
+        await send(page, t="size", cols=97, rows=31)
+        await send(page, t="in", data="stty size; pwd; echo quire-$((6 * 7)); KEPT=here\n")
+        seen = await read_until(page, b"quire-42")
+        assert b"31 97" in seen and str(root.resolve()).encode() in seen
+        await send(page, t="in", data='echo run""ning; sleep 30\n')  # with quotes: only the output matches
+        await read_until(page, b"running")
+        await asyncio.sleep(0.3)  # sleep has the terminal now
+        await send(page, t="in", data="\x03")  # Ctrl+C reaches it: the terminal is the controlling one
+        await send(page, t="in", data="echo after-$?\n")
+        assert b"after-130" in await read_until(page, b"after-130")
+
+    # The page went away; the same shell is still there, and shows what it printed before.
+    async with websockets.connect(f"ws://{base}/terminal?path=a.ipynb", additional_headers=headers) as page:
+        assert b"quire-42" in await page.recv()
+        await send(page, t="in", data="echo still-$KEPT\n")
+        await read_until(page, b"still-here")
+        await send(page, t="in", data="exit 3\n")
+        async with asyncio.timeout(10):
+            while isinstance(frame := await page.recv(), bytes):
+                pass
+        assert json.loads(frame) == {"t": "exit", "code": 3}
+
+    # After the shell ended, the notebook gets a new one.
+    async with websockets.connect(f"ws://{base}/terminal?path=a.ipynb", additional_headers=headers) as page:
+        assert await page.recv() == b""
+        await send(page, t="in", data="echo new-${KEPT:-shell}\n")
+        await read_until(page, b"new-shell")
+        await send(page, t="end")
+        async with asyncio.timeout(10):
+            while isinstance(frame := await page.recv(), bytes):
+                pass
+        assert json.loads(frame)["t"] == "exit"

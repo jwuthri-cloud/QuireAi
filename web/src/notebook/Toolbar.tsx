@@ -15,6 +15,8 @@ import {
   Scissors,
   Sparkles,
   Square,
+  SquareTerminal,
+  Trash2,
 } from "lucide-react";
 import { commandById } from "../commands/commands";
 import type { CellKind } from "../protocol/types";
@@ -46,6 +48,7 @@ const GROUPS: Tool[][] = [
     { command: "cell.cut", icon: Scissors },
     { command: "cell.copy", icon: Copy },
     { command: "cell.paste", icon: ClipboardPaste, always: true },
+    { command: "cell.delete", icon: Trash2 },
   ],
   [
     { command: "cell.move-up", icon: ArrowUp },
@@ -110,6 +113,15 @@ export function Toolbar({ state, ui }: { state: NotebookState; ui: UiState }) {
         ))}
       </select>
       <span className="grow" />
+      <button
+        className="icon-btn tool-text"
+        aria-pressed={ui.terminal}
+        title={hint("view.terminal")}
+        onClick={() => actions.run("view.terminal")}
+      >
+        <SquareTerminal />
+        Terminal
+      </button>
       <button className="icon-btn tool-text" title={hint("view.palette")} onClick={() => actions.run("view.palette")}>
         <CommandIcon />
         Commands

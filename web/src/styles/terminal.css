@@ -1,0 +1,55 @@
+/* terminal.css: the notebook's terminal, a drawer under the notebook. Loaded with the terminal itself. */
+
+.terminal {
+  grid-column: 1;
+  grid-row: 4;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 300px;
+  min-width: 0;
+  border-top: 1px solid var(--line);
+  background: var(--bg-2);
+}
+.terminal-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 var(--s4) 0 var(--s5);
+  font-size: var(--t-sm);
+  color: var(--ink-3);
+}
+.terminal-head .title {
+  font-weight: var(--w-med);
+  color: var(--ink-2);
+}
+.terminal-head .where {
+  font-family: var(--font-mono);
+  font-size: var(--t-xs);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.terminal-head .state {
+  font-size: var(--t-xs);
+  color: var(--warn);
+}
+.terminal-head .grow {
+  flex: 1;
+}
+.terminal-head .btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.terminal-host {
+  min-height: 0;
+  padding: 2px 0 6px var(--s5);
+  overflow: hidden;
+}
+.terminal-host .xterm {
+  height: 100%;
+}
+/* xterm paints this layer black; the part of it below the last whole row would show as a dark band. */
+.terminal-host .xterm .xterm-viewport {
+  background-color: transparent;
+}

@@ -249,7 +249,10 @@ describe("Toolbar", () => {
     const html = render({ ...INITIAL_UI, selected: "ask" }, "toolbar");
     expect(html).toContain('aria-label="Run cell and go to the next" title="Run cell and go to the next (⇧↵)"');
     expect(html).toContain('title="Cut cell (x)"');
+    expect(html).toContain('title="Delete cell (d d)"');
     expect(html).toContain('title="Show all commands (⌘⇧P)"');
+    expect(html).toContain('aria-pressed="false" title="Show or hide the terminal (⌘J)"');
+    expect(render({ ...INITIAL_UI, terminal: true }, "toolbar")).toContain('aria-pressed="true" title="Show or hide');
     expect(html).toMatch(/<option value="agent" selected="">Ask Claude<\/option>/);
     expect(html).toMatch(/aria-label="Interrupt kernel"[^>]*disabled=""/); // the kernel is not busy
     expect(html).not.toMatch(/aria-label="Cut cell"[^>]*disabled=""/);
@@ -274,7 +277,7 @@ describe("commands", () => {
       selection: false,
     });
     const produced = [
-      ...["j", "k", "ArrowUp", "ArrowDown", "Enter", "a", "b", "c", "m", "y", "o", "x", "v", "z"].map(
+      ...["j", "k", "ArrowUp", "ArrowDown", "Enter", "a", "b", "c", "m", "y", "r", "o", "x", "v", "z"].map(
         (key) => commandKey(press(key), null).command,
       ),
       ...["d", "i", "0"].map((key) => commandKey(press(key), key).command),
@@ -282,6 +285,7 @@ describe("commands", () => {
       commandKey(press("Enter", { shift: true }), null).command,
       globalKey(press("s", { mod: true })),
       globalKey(press("k", { mod: true })),
+      globalKey(press("j", { mod: true })),
       globalKey(press("p", { mod: true, shift: true })),
     ];
     expect(produced.every((id) => id !== null && ids.has(id))).toBe(true);
