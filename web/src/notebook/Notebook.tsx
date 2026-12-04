@@ -3,6 +3,7 @@
 import { Fragment, type ReactNode, useContext, useMemo } from "react";
 import { type CellMark, CellView } from "../cells/CellView";
 import type { MentionData } from "../editor/mentions";
+import { type Folds, folds } from "../outline/sections";
 import type { CellKind, CheckpointCell, Runtime, Turn } from "../protocol/types";
 import { type NotebookState, turnsByCell } from "../sync/reducer";
 import { useClient } from "../sync/store";
@@ -33,6 +34,11 @@ function markOf(cellId: string, runtime: Runtime): CellMark {
   if (runtime.queued.includes(cellId)) return "queued";
   if (runtime.stale.includes(cellId)) return "stale";
   return null;
+}
+
+/** Claude is at work in this turn: its approval card must never be out of sight. */
+function atWork(turn: Turn | undefined): boolean {
+  return turn?.status === "queued" || turn?.status === "running";
 }
 
 /** The bar that adds a cell at `index`. Inside an arm, the new cell is one of that arm's cells. */
@@ -94,6 +100,10 @@ function Hints() {
         <kbd>r</kbd> code, text, raw
       </span>
       <span>
+        <kbd>←</kbd>
+        <kbd>→</kbd> fold, unfold a section
+      </span>
+      <span>
         <kbd>c</kbd> ask Claude here
       </span>
       <span>
@@ -118,12 +128,22 @@ interface NotebookProps {
 
 /**
  * Puts the cells on the page. `views` holds every cell's view, in the order of the cells. A block of
- * arms takes the place of all its cells and shows those of the arm whose tab is open.
+ * arms takes the place of all its cells and shows those of the arm whose tab is open. `under` holds the
+ * cells of the folded sections.
  */
-function layout(state: NotebookState, ui: UiState, places: ReadonlyMap<string, number>, views: ReactNode[]): ReactNode[] {
+function layout(
+  state: NotebookState,
+  ui: UiState,
+  places: ReadonlyMap<string, number>,
+  under: Folds["under"],
+  views: ReactNode[],
+): ReactNode[] {
   const turns = new Map(state.arm_turns.flatMap((turn) => (turn.arm === null ? [] : [[armKey(turn.arm), turn]])));
   return rows(state.cells).map((row) => {
     if (!isBlock(row)) return views[row.index];
+    // Under a fold, the block is off the page as a whole. Not while one of its arms is at work.
+    const busy = row.block.arms.some((arm) => atWork(turns.get(armKey({ group: row.block.id, id: arm.id }))));
+    if (under.has(row.header.id) && !busy) return null;
     const open = openArm(row.block, ui.tabs);
     const start = armStart(row, open);
     return (
@@ -149,13 +169,18 @@ export function Notebook({ state, drafts, ui, mentions }: NotebookProps) {
   const turns = useMemo(() => turnsByCell(state.turns), [state.turns]);
   const proposals = useMemo(() => openProposals(state.turns), [state.turns]);
   const places = useMemo(() => positions(state.cells), [state.cells]);
+  const { sections, under } = useMemo(() => folds(state.cells), [state.cells]);
   return (
     <div className={state.cells.length === 0 ? "nb is-empty" : "nb"}>
       {state.cells.length === 0 && <p className="nb-empty">This notebook is empty. Add the first cell.</p>}
       <Seam index={0} />
-      {layout(state, ui, places, state.cells.map((cell, index) => {
+      {layout(state, ui, places, under, state.cells.map((cell, index) => {
         const editing = ui.selected === cell.id && ui.mode === "edit";
         const turn = turns.get(cell.id);
+        // Under a fold, a cell is off the page. Not while its text is typed or on its way to the server (a
+        // heading that is being typed is not one at every keystroke), nor while Claude is at work in it.
+        const typing = editing || drafts[cell.id] !== undefined;
+        if (under.has(cell.id) && !typing && !atWork(turn)) return null;
         const proposal = proposals.get(cell.id);
         return (
           <Fragment key={cell.id}>
@@ -172,6 +197,7 @@ export function Notebook({ state, drafts, ui, mentions }: NotebookProps) {
               proposal={proposal?.entry}
               proposalTurn={proposal?.turn}
               hasReply={state.cells[index + 1]?.kind === "agent"}
+              section={sections.get(cell.id) ?? null}
               mentions={mentions}
             />
             <Seam index={index + 1} />

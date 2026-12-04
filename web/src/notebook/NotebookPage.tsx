@@ -19,6 +19,9 @@ import type { EditorHandle } from "../editor/CodeEditor";
 import type { MentionData } from "../editor/mentions";
 import { FindBar, type FindHandle, findHasFocus } from "../find/FindBar";
 import { Resizer, rememberSize, storedSize } from "../lib/Resizer";
+import { Outline } from "../outline/Outline";
+import { cellsOnPage } from "../outline/sections";
+import { useSelectionOnPage } from "../outline/useSelectionOnPage";
 import { Panel } from "../panel/Panel";
 import { NotebookClient } from "../sync/client";
 import type { NotebookState } from "../sync/reducer";
@@ -26,7 +29,7 @@ import { ClientProvider, useClientView } from "../sync/store";
 import { Notebook } from "./Notebook";
 import { Banners, Notices } from "./Notices";
 import { Toolbar } from "./Toolbar";
-import { blockOf, mainCells, visibleCells } from "./arms";
+import { blockOf, mainCells } from "./arms";
 import { TopBar } from "./TopBar";
 import { commandKey, globalKey } from "./keyboard";
 import { INITIAL_UI, type UiActions, UiActionsContext, type UiState, reduceUi } from "./ui";
@@ -36,6 +39,7 @@ const TerminalPane = lazy(() => import("../terminal/TerminalPane"));
 
 const PANEL_KEY = "quire.panel";
 const TERMINAL_KEY = "quire.terminal";
+const OUTLINE_KEY = "quire.outline";
 const PANEL_WIDTH_KEY = "quire.panel.width";
 const TERMINAL_HEIGHT_KEY = "quire.terminal.height";
 const CHORD_MS = 1000;
@@ -52,6 +56,7 @@ function initialUi(): UiState {
       ...INITIAL_UI,
       panel: localStorage.getItem(PANEL_KEY) !== "hidden",
       terminal: localStorage.getItem(TERMINAL_KEY) === "shown",
+      outline: localStorage.getItem(OUTLINE_KEY) === "shown",
     };
   } catch {
     return INITIAL_UI; // storage blocked: the panel starts open
@@ -163,6 +168,10 @@ export function NotebookPage({ path }: { path: string }) {
             remember(TERMINAL_KEY, open);
             dispatch({ type: "terminal", open });
           },
+          setOutline(open) {
+            remember(OUTLINE_KEY, open);
+            dispatch({ type: "outline", open });
+          },
           focusComposer() {
             dispatch({ type: "panel", open: true });
             // The panel may have been hidden: focus once it is laid out again.
@@ -196,10 +205,11 @@ export function NotebookPage({ path }: { path: string }) {
     // Not seen before: a cell this page just inserted, which the server has not echoed yet.
     if (was === -1) return;
     // The cell that took its place, if it is on the page; else the nearest one that is.
-    const shown = new Set(visibleCells(cells, ui.tabs).map((cell) => cell.id));
+    const shown = new Set(cellsOnPage(cells, ui.tabs).map((cell) => cell.id));
     const next = ids.slice(was).find((id) => shown.has(id)) ?? ids.slice(0, was).findLast((id) => shown.has(id));
     dispatch({ type: "select", id: next ?? null });
   }, [cells, ui.selected, ui.tabs]);
+  useSelectionOnPage(client, view, ui, actions.select);
 
   useEffect(() => {
     let chord: { key: string; at: number } | null = null;
@@ -254,6 +264,7 @@ export function NotebookPage({ path }: { path: string }) {
               ui={ui}
               onClose={() => dispatch({ type: "find", open: false })}
             />
+            {ui.outline && <Outline cells={view.state.cells} selected={ui.selected} />}
             <main className="sheet">
               <Banners runtime={view.state.runtime} />
               <Notebook state={view.state} drafts={view.drafts} ui={ui} mentions={mentions} />

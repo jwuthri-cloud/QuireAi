@@ -8,6 +8,7 @@ import {
   Command as CommandIcon,
   Copy,
   FastForward,
+  ListTree,
   type LucideIcon,
   Play,
   Plus,
@@ -79,6 +80,17 @@ export function Toolbar({ state, ui }: { state: NotebookState; ui: UiState }) {
 
   return (
     <div className="toolbar" role="toolbar" aria-label="Notebook actions">
+      <div className="tool-group">
+        <button
+          className="icon-btn"
+          aria-label={commandById("view.outline").title}
+          aria-pressed={ui.outline}
+          title={hint("view.outline")}
+          onClick={() => actions.run("view.outline")}
+        >
+          <ListTree />
+        </button>
+      </div>
       {GROUPS.map((group, index) => (
         <div key={index} className="tool-group">
           {group.map((tool) => (

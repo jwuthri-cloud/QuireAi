@@ -414,7 +414,7 @@ export class NotebookClient {
   }
 
   /** Sets one of Quire's cell flags; `null` removes it. */
-  setFlag(cellId: string, key: "pinned" | "hidden" | "collapsed", value: true | null): void {
+  setFlag(cellId: string, key: "pinned" | "hidden" | "collapsed" | "folded", value: true | null): void {
     this.edit([{ type: "cell.meta", id: cellId, patch: { [key]: value } }]);
   }
 

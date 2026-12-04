@@ -5,6 +5,7 @@ import { memo, useEffect, useRef } from "react";
 import type { Point } from "../editor/CodeEditor";
 import type { MentionData } from "../editor/mentions";
 import { useUiActions } from "../notebook/ui";
+import { FoldNote, FoldToggle } from "../outline/SectionFold";
 import type { Cell, CheckpointCell, ContextReport, Turn } from "../protocol/types";
 import { flagsOf } from "../sync/ops";
 import { useClient } from "../sync/store";
@@ -35,6 +36,8 @@ export interface CellViewProps {
   proposalTurn: string | undefined;
   /** Agent cells: the next cell is an agent cell too, so this question already has its follow-up. */
   hasReply: boolean;
+  /** A text cell that starts with a heading: the number of cells in the section under it. Null for any other cell. */
+  section: number | null;
   mentions: () => MentionData;
 }
 
@@ -83,8 +86,11 @@ function Byline({ cell, proposal, turn }: { cell: Cell; proposal: CheckpointCell
   );
 }
 
-/** `folded`: a collapsed agent cell shows only what a short cell has room for: expand, and its flags. */
-function Actions({ cell, mark, folded }: { cell: Cell; mark: CellMark; folded: boolean }) {
+/**
+ * `folded`: a collapsed agent cell shows only what a short cell has room for: expand, and its flags.
+ * `section`: the cell starts a section, which folds.
+ */
+function Actions({ cell, mark, folded, section }: { cell: Cell; mark: CellMark; folded: boolean; section: boolean }) {
   const actions = useUiActions();
   const flags = flagsOf(cell);
   const runs = (cell.kind === "code" || cell.kind === "agent") && !folded;
@@ -115,6 +121,7 @@ function Actions({ cell, mark, folded }: { cell: Cell; mark: CellMark; folded: b
           {flags.collapsed === true ? <ChevronRight /> : <ChevronDown />}
         </button>
       )}
+      {section && <FoldToggle cell={cell} />}
       {flags.pinned === true && (
         <button
           className="icon-btn is-on"
@@ -141,7 +148,7 @@ function Actions({ cell, mark, folded }: { cell: Cell; mark: CellMark; folded: b
 }
 
 export const CellView = memo(function CellView(props: CellViewProps) {
-  const { cell, position, draft, selected, editing, focusPoint, mark, proposal, proposalTurn } = props;
+  const { cell, position, draft, selected, editing, focusPoint, mark, proposal, proposalTurn, section } = props;
   const actions = useUiActions();
   const root = useRef<HTMLElement>(null);
   const source = draft ?? cell.source;
@@ -190,6 +197,7 @@ export const CellView = memo(function CellView(props: CellViewProps) {
         )}
         {cell.kind === "code" && <CodeBody {...body} diffBefore={diffBefore} />}
         {cell.kind === "markdown" && <MarkdownBody {...body} />}
+        {section !== null && <FoldNote cell={cell} count={section} />}
         {cell.kind === "raw" && <RawBody {...body} />}
         {cell.kind === "agent" && (
           <AgentBody
@@ -202,7 +210,7 @@ export const CellView = memo(function CellView(props: CellViewProps) {
           />
         )}
       </div>
-      <Actions cell={cell} mark={mark} folded={folded} />
+      <Actions cell={cell} mark={mark} folded={folded} section={section !== null} />
     </section>
   );
 });

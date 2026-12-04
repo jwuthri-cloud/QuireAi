@@ -72,6 +72,8 @@ ssh -N -L N:127.0.0.1:N host
 | `y` / `m` / `r` | change the cell to code / text / raw |
 | `c` | ask Claude here (new agent cell) |
 | `o` | collapse or expand a question for Claude |
+| `←` / `→` | fold / unfold the section under the selected heading |
+| `Cmd+Shift+O` | show or hide the outline |
 | `Cmd+K` | ask in the panel |
 | `Cmd+J` | show or hide the terminal |
 | `Cmd+F` / `f` | find and replace in the cells |
@@ -80,6 +82,16 @@ ssh -N -L N:127.0.0.1:N host
 
 The toolbar above the notebook has the same actions as buttons: run, run all, stop and restart the kernel,
 add a cell, cut / copy / paste, move, and the kind of the selected cell. "Commands" opens the full list.
+
+### Outline and sections
+
+`Cmd+Shift+O`, or the first button of the toolbar, shows the outline on the left: the `#`, `##` and `###`
+headings of the text cells, as a tree. A click goes to the cell.
+
+A text cell that starts with a heading has a chevron. It folds the section under it: every cell up to the
+next heading of the same or a higher level. Folded cells are only off the page: Claude still reads them and
+"run all" still runs them. The fold is saved in the notebook file (`metadata.quire.folded`); Jupyter
+ignores it.
 
 ### Terminal
 

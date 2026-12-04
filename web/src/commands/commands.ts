@@ -1,8 +1,9 @@
 /** Every action of the notebook, by id. The keyboard, the palette and the buttons all go through here. */
 
 import { THEMES, nextTheme, setTheme } from "../lib/theme";
-import { type Place, armOf, blockAt, blockOf, home, mainCells, sameArm, visibleCells } from "../notebook/arms";
+import { type Place, armOf, blockAt, blockOf, home, mainCells, sameArm } from "../notebook/arms";
 import type { UiActions, UiState } from "../notebook/ui";
+import { cellsOnPage, folds } from "../outline/sections";
 import type { Cell, CellKind } from "../protocol/types";
 import type { NotebookClient } from "../sync/client";
 import { flagsOf } from "../sync/ops";
@@ -15,6 +16,7 @@ export interface CommandContext {
   actions: UiActions;
   setPanel(open: boolean): void;
   setTerminal(open: boolean): void;
+  setOutline(open: boolean): void;
   focusComposer(): void;
   /** Shows the find bar and puts the cursor in it. */
   openFind(): void;
@@ -83,9 +85,9 @@ function move(ctx: CommandContext, step: -1 | 1): void {
   else ctx.client.moveCell(at.cell.id, step === 1 ? block.end - 1 : block.index);
 }
 
-/** Selects the cell above or below on the page: the cells of a closed tab are not on it. */
+/** Selects the cell above or below on the page: the cells of a closed tab and of a folded section are not on it. */
 function step(ctx: CommandContext, by: -1 | 1): void {
-  const shown = visibleCells(ctx.state.cells, ctx.ui.tabs);
+  const shown = cellsOnPage(ctx.state.cells, ctx.ui.tabs);
   const index = shown.findIndex((cell) => cell.id === ctx.ui.selected);
   const next = shown[index === -1 ? 0 : index + by];
   if (next !== undefined) ctx.actions.select(next.id);
@@ -95,6 +97,14 @@ function toggleFlag(ctx: CommandContext, key: "pinned" | "hidden" | "collapsed")
   const at = selected(ctx);
   if (at === null || blockOf(at.cell) !== null) return;
   ctx.client.setFlag(at.cell.id, key, flagsOf(at.cell)[key] === true ? null : true);
+}
+
+/** Folds (true), unfolds (false) or toggles (null) the section under the selected cell, when that cell starts one. */
+function fold(ctx: CommandContext, to: boolean | null): void {
+  const at = selected(ctx);
+  if (at === null || !folds(ctx.state.cells).sections.has(at.cell.id)) return;
+  const folded = flagsOf(at.cell).folded === true;
+  if ((to ?? !folded) !== folded) ctx.client.setFlag(at.cell.id, "folded", folded ? null : true);
 }
 
 /** The code cells of the notebook itself. The cells of arms are not part of its run: each arm has its own variables. */
@@ -127,8 +137,11 @@ export const COMMANDS: readonly Command[] = [
       const at = selected(ctx);
       if (at === null) return;
       runCell(ctx, at.cell);
-      const shown = visibleCells(ctx.state.cells, ctx.ui.tabs);
-      const next = shown[shown.findIndex((cell) => cell.id === at.cell.id) + 1];
+      const shown = cellsOnPage(ctx.state.cells, ctx.ui.tabs);
+      const place = shown.findIndex((cell) => cell.id === at.cell.id);
+      // A cell that its own text put under a fold while it was typed: stay on it, its section opens.
+      if (place === -1) return;
+      const next = shown[place + 1];
       const arm = armOf(at.cell);
       // The last cell of an arm, or of the notebook: go on in a new cell of the same kind of place.
       if (next !== undefined && (arm === null || sameArm(arm, armOf(next)))) ctx.actions.select(next.id);
@@ -186,6 +199,9 @@ export const COMMANDS: readonly Command[] = [
       if (selected(ctx)?.cell.kind === "agent") toggleFlag(ctx, "collapsed");
     },
   },
+  { id: "cell.fold", title: "Fold or unfold the section under a heading (toggle)", run: (ctx) => fold(ctx, null) },
+  { id: "cell.fold-close", title: "Fold the section under a heading", keys: "←", run: (ctx) => fold(ctx, true) },
+  { id: "cell.fold-open", title: "Unfold the section under a heading", keys: "→", run: (ctx) => fold(ctx, false) },
   { id: "cell.clear-outputs", title: "Clear cell outputs", run: withSelected((ctx, cell) => ctx.client.clearOutputs([cell.id])) },
   { id: "notebook.clear-outputs", title: "Clear all outputs", run: (ctx) => ctx.client.clearOutputs(codeCells(ctx)) },
   { id: "kernel.start", title: "Start kernel", run: (ctx) => ctx.client.kernel("start") },
@@ -206,6 +222,7 @@ export const COMMANDS: readonly Command[] = [
   { id: "view.find", title: "Find and replace in the cells", keys: "⌘F", run: (ctx) => ctx.openFind() },
   { id: "view.panel", title: "Show or hide the Claude panel", run: (ctx) => ctx.setPanel(!ctx.ui.panel) },
   { id: "view.terminal", title: "Show or hide the terminal", keys: "⌘J", run: (ctx) => ctx.setTerminal(!ctx.ui.terminal) },
+  { id: "view.outline", title: "Show or hide the outline", keys: "⌘⇧O", run: (ctx) => ctx.setOutline(!ctx.ui.outline) },
   { id: "view.theme", title: "Switch to the next theme", run: () => nextTheme() },
   ...THEMES.map((theme) => ({ id: `theme.${theme.id}`, title: `Theme: ${theme.name}`, run: () => setTheme(theme.id) })),
   { id: "view.palette", title: "Show all commands", keys: "⌘⇧P", run: (ctx) => ctx.actions.setPalette(true) },

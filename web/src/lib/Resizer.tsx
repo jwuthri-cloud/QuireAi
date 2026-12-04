@@ -74,6 +74,7 @@ export function Resizer({ axis, label, measure, sizeAt, onResize }: ResizerProps
       onKeyDown={(event) => {
         if (event.key !== grow && event.key !== shrink) return;
         event.preventDefault();
+        event.stopPropagation(); // the arrow is the strip's here, not a command of the notebook as well
         onResize(measure() + (event.key === grow ? KEY_STEP : -KEY_STEP));
       }}
     />

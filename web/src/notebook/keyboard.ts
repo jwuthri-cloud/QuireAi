@@ -25,6 +25,7 @@ export function globalKey(input: KeyInput): string | null {
   if (key === "j" && !input.shift) return "view.terminal";
   if (key === "f" && !input.shift) return "view.find";
   if (key === "p" && input.shift) return "view.palette";
+  if (key === "o" && input.shift) return "view.outline";
   return null;
 }
 
@@ -35,6 +36,8 @@ const SINGLE: Record<string, string> = {
   ArrowDown: "select.next",
   k: "select.prev",
   ArrowUp: "select.prev",
+  ArrowLeft: "cell.fold-close",
+  ArrowRight: "cell.fold-open",
   Enter: "cell.edit",
   a: "cell.insert-above",
   b: "cell.insert-below",

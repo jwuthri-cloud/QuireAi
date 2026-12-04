@@ -47,6 +47,8 @@ export interface QuireFlags {
   hidden?: boolean;
   /** Agent cells: shown as two lines (the question, the start of the answer). A view setting only. */
   collapsed?: boolean;
+  /** Text cells that start with a heading: the section under it is folded, off the page. A view setting only. */
+  folded?: boolean;
   /** Agent cells: the final answer and how the last turn ended. */
   answer?: string;
   status?: string;

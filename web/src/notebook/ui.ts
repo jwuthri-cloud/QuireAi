@@ -19,6 +19,8 @@ export interface UiState {
   panel: boolean;
   /** The terminal drawer is shown. Its shell runs on the server whether it is shown or not. */
   terminal: boolean;
+  /** The outline is shown, on the left of the notebook. */
+  outline: boolean;
   /** The turn whose context packet the panel shows open. */
   inspector: string | null;
   /** The open tab of each block of arms. */
@@ -35,6 +37,7 @@ export type UiEvent =
   | { type: "find"; open: boolean }
   | { type: "panel"; open: boolean }
   | { type: "terminal"; open: boolean }
+  | { type: "outline"; open: boolean }
   | { type: "inspect"; turn: string | null }
   | { type: "tab"; group: string; arm: string };
 
@@ -47,6 +50,7 @@ export const INITIAL_UI: UiState = {
   find: false,
   panel: true,
   terminal: false,
+  outline: false,
   inspector: null,
   tabs: {},
 };
@@ -75,6 +79,8 @@ export function reduceUi(state: UiState, event: UiEvent): UiState {
       return { ...state, panel: event.open };
     case "terminal":
       return { ...state, terminal: event.open };
+    case "outline":
+      return { ...state, outline: event.open };
     case "inspect":
       return { ...state, inspector: event.turn, panel: event.turn === null ? state.panel : true };
     case "tab":
