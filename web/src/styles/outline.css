@@ -1,33 +1,10 @@
-/* outline.css: the outline on the left of the notebook, and the fold of a section. Loaded with them. */
-
-.app {
-  --outline-w: 240px;
-}
+/* outline.css: the outline in the sidebar, and the fold of a section. Loaded with them. */
 
 /* ---------- the outline ---------- */
-/* It lies in the notebook's own grid cell and the notebook moves over by a margin: the rows and the
-   columns of the app stay as they are. */
 .outline {
-  grid-column: 1;
-  grid-row: 3;
-  justify-self: start;
-  width: var(--outline-w);
   min-height: 0;
-  padding: var(--s4) var(--s2) var(--s6);
+  padding: var(--s1) var(--s2) var(--s6);
   overflow-y: auto;
-  background: var(--bg-2);
-  border-right: 1px solid var(--line);
-}
-.app:has(> .outline) > .sheet {
-  margin-left: var(--outline-w);
-}
-.outline-title {
-  padding: 0 var(--s2) var(--s2) calc(var(--s1) + 14px); /* in line with the text of the entries */
-  font-size: var(--t-xs);
-  font-weight: var(--w-med);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--ink-3);
 }
 .outline ul {
   margin: 0;
@@ -102,14 +79,4 @@
 .section-note:hover {
   background: var(--surface-2);
   color: var(--ink-1);
-}
-
-/* ---------- narrow windows: no room for the outline, as for the Claude panel ---------- */
-@media (max-width: 820px) {
-  .outline {
-    display: none;
-  }
-  .app:has(> .outline) > .sheet {
-    margin-left: 0;
-  }
 }

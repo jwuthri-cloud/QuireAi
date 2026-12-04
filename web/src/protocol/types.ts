@@ -112,6 +112,8 @@ export type ClientOp = Extract<
 export type PermissionMode = "read" | "ask" | "auto";
 export type TurnStatus = "queued" | "running" | "done" | "error" | "interrupted";
 export type KernelState = "off" | "starting" | "idle" | "busy" | "dead";
+/** "shutdown": the kernel ends, and the next run starts a new one. */
+export type KernelAction = "start" | "interrupt" | "restart" | "shutdown";
 
 export interface KernelInfo {
   state: KernelState;
@@ -314,7 +316,7 @@ export type ClientMessage =
   | { t: "op"; id: string; ops: ClientOp[]; base: Record<string, number> }
   | { t: "lease"; cell: string; held: boolean }
   | { t: "exec"; cells: string[] }
-  | { t: "kernel"; action: "start" | "interrupt" | "restart" }
+  | { t: "kernel"; action: KernelAction }
   | { t: "save"; overwrite: boolean }
   | { t: "reload" }
   | { t: "agent.ask"; cell: string | null; prompt: string; attachments?: Attachment[] }
@@ -421,9 +423,22 @@ export type ServerMessage =
 
 // ---------------------------------------------------------------- HTTP
 
-export interface FileList {
+/** One folder or notebook of the served folder (quire.files.FolderEntry). */
+export interface FolderEntry {
+  name: string;
+  /** Relative to the root, with "/" between the parts. */
+  path: string;
+  kind: "folder" | "notebook";
+  /** The state of the notebook's kernel, while one runs. */
+  kernel: Exclude<KernelState, "off" | "dead"> | null;
+}
+
+/** GET /api/files?folder=<path>: the folders and notebooks right in one folder, folders first. */
+export interface FolderListing {
   root: string;
-  files: { path: string; modified: number }[];
+  /** "" for the root. */
+  folder: string;
+  entries: FolderEntry[];
 }
 
 // ---------------------------------------------------------------- the terminal's own socket

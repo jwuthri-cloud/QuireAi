@@ -21,6 +21,7 @@ from .doc import arms, ipynb
 from .doc.model import QUIRE
 from .doc.ops import CellKindSet, CellSource, OpError, touched_cell
 from .doc.store import Batch, Conflict, NotebookStore
+from .files import PathError, inside
 from .kernel.executor import Executor, RunResult
 from .kernel.interpreter import KernelUnavailable, choose_interpreter
 from .kernel.session import EvaluationError, KernelBusy, KernelDied, KernelSession, KernelState
@@ -30,7 +31,7 @@ from .kernel.widgets import MAX_MESSAGE_BYTES, Values, message_size, too_large
 SAVE_DELAY = 1.0  # seconds of quiet before an autosave
 
 
-class NotebookPathError(ValueError):
+class NotebookPathError(PathError):
     """The requested path is not a notebook inside the root folder."""
 
 
@@ -282,6 +283,8 @@ class Room:
         if action == "interrupt":
             if self.session is not None:
                 await self.session.interrupt()
+        elif action == "shutdown":
+            await self._shutdown_kernel()
         elif action == "start" or self.session is None or self.session.state == "dead":
             with contextlib.suppress(KernelUnavailable):  # the reason is in the runtime state
                 await self.ensure_kernel()
@@ -290,6 +293,24 @@ class Room:
             await self.agent.halt_arms()  # their variables go with the kernel
             self.executor.reset()
             await self.session.restart()
+            self.graph.forget()
+            self.variables = []
+            self.runtime_changed()
+
+    async def _shutdown_kernel(self) -> None:
+        """Ends the kernel and all that is in it. The next run starts a new one."""
+        if self.session is None:
+            return
+        await self.agent.halt_arms()  # their variables go with the kernel
+        async with self._kernel_lock:
+            if self.session is None:
+                return
+            assert self.executor is not None
+            self.executor.reset()
+            await self.session.shutdown()
+            self.session = None
+            self.executor = None
+            self._kernel = p.KernelInfo()
             self.graph.forget()
             self.variables = []
             self.runtime_changed()
@@ -411,8 +432,11 @@ class Hub:
         self._rooms: dict[str, Room] = {}
 
     def resolve(self, relative: str) -> Path:
-        path = (self.root / relative).resolve()
-        if not path.is_relative_to(self.root) or path.suffix != ".ipynb":
+        try:
+            path = inside(self.root, relative)
+        except PathError as error:
+            raise NotebookPathError(str(error)) from None
+        if path.suffix != ".ipynb":
             raise NotebookPathError(f"not a notebook inside {self.root}: {relative}")
         return path
 
@@ -424,6 +448,14 @@ class Hub:
         if key not in self._rooms:
             self._rooms[key] = Room(self.root, key, self._make_agent)
         return self._rooms[key]
+
+    def kernels(self) -> dict[str, KernelState]:
+        """The state of each kernel that runs, by notebook path. A room keeps its kernel with no page open."""
+        return {
+            key: room.session.state
+            for key, room in self._rooms.items()
+            if room.session is not None and room.session.state != "dead"
+        }
 
     async def close(self) -> None:
         for room in self._rooms.values():

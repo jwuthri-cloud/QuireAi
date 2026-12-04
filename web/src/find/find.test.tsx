@@ -12,7 +12,7 @@ import { reduce } from "../sync/reducer";
 import { ClientProvider } from "../sync/store";
 import { makeCell, makeSnapshot } from "../sync/testing";
 import { FindBar } from "./FindBar";
-import { cellFind, showMatches } from "./editors";
+import { CellEditors } from "./editors";
 import { locate } from "./pageMarks";
 import {
   type FindOptions,
@@ -186,7 +186,10 @@ describe("stepping through the matches", () => {
 });
 
 describe("marks on the matches", () => {
-  afterEach(() => showMatches(null));
+  let editors = new CellEditors();
+  afterEach(() => {
+    editors = new CellEditors();
+  });
 
   /** The marks an editor with this state draws, as "from-to classes". */
   function marks(state: EditorState): string[] {
@@ -201,8 +204,8 @@ describe("marks on the matches", () => {
   }
 
   it("marks every match in an editor, and the selected one as the match the bar is at", () => {
-    showMatches(search("df"));
-    const state = EditorState.create({ doc: "df = pdf", selection: { anchor: 6, head: 8 }, extensions: cellFind("a") });
+    editors.show(search("df"));
+    const state = EditorState.create({ doc: "df = pdf", selection: { anchor: 6, head: 8 }, extensions: editors.extension("a") });
     expect(marks(state)).toEqual(["0-2 find-match", "6-8 find-match find-match--current"]);
     // Typing moves the marks; moving the cursor leaves no match as the current one.
     const typed = state.update({ changes: { from: 0, insert: "x" } }).state;
@@ -211,7 +214,14 @@ describe("marks on the matches", () => {
   });
 
   it("marks nothing in an editor that opens while the bar is closed", () => {
-    expect(marks(EditorState.create({ doc: "df = pdf", extensions: cellFind("a") }))).toEqual([]);
+    expect(marks(EditorState.create({ doc: "df = pdf", extensions: editors.extension("a") }))).toEqual([]);
+  });
+
+  it("marks the matches of one notebook only: each open notebook has its own editors", () => {
+    const other = new CellEditors();
+    editors.show(search("df"));
+    expect(marks(EditorState.create({ doc: "df = pdf", extensions: other.extension("a") }))).toEqual([]);
+    expect(marks(EditorState.create({ doc: "df = pdf", extensions: editors.extension("a") }))).toHaveLength(2);
   });
 
   it("finds the text node and the offset of each end of a match", () => {
@@ -246,7 +256,7 @@ describe("the find bar", () => {
     return renderToString(
       <ClientProvider client={client}>
         <UiActionsContext value={ACTIONS}>
-          <FindBar ref={{ current: null }} state={state} drafts={{}} ui={ui} onClose={() => {}} />
+          <FindBar ref={{ current: null }} state={state} drafts={{}} ui={ui} active onClose={() => {}} />
         </UiActionsContext>
       </ClientProvider>,
     );

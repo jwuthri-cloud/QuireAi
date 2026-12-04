@@ -228,7 +228,7 @@ class ExecMessage(BaseModel):
 
 class KernelMessage(BaseModel):
     t: Literal["kernel"] = "kernel"
-    action: Literal["start", "interrupt", "restart"]
+    action: Literal["start", "interrupt", "restart", "shutdown"]  # shutdown: the next run starts a new kernel
 
 
 class SaveMessage(BaseModel):

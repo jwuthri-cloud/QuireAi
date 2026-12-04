@@ -110,7 +110,7 @@ function render(ui: UiState, what: "notebook" | "panel" | "toolbar", current: No
           <Notebook state={current} drafts={{ fix: "x = total\ny = 2" }} ui={ui} mentions={mentions} />
         )}
         {what === "panel" && <Panel state={current} ui={ui} composer={{ current: null }} mentions={mentions} />}
-        {what === "toolbar" && <Toolbar state={current} ui={ui} />}
+        {what === "toolbar" && <Toolbar state={current} ui={ui} sidebar={null} />}
       </UiActionsContext>
     </ClientProvider>,
   );

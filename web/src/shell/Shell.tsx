@@ -1,0 +1,86 @@
+/**
+ * The window: one page for each open notebook, in one place. Only the active page is on show; the
+ * others stay mounted out of sight (inert, not rendered), so each keeps its editors, scroll position,
+ * panel and live link, and comes back at once.
+ */
+
+import "../styles/shell.css";
+import { X } from "lucide-react";
+import { useEffect } from "react";
+import { ThemeMenu } from "../lib/ThemeMenu";
+import { NotebookPage } from "../notebook/NotebookPage";
+import { Sidebar } from "./Sidebar";
+import { WindowBar } from "./WindowBar";
+import { type Workspace, WorkspaceContext, useWorkspace, useWorkspaceView } from "./workspace";
+
+/** No notebook is open: the files, to open one or make one. */
+function EmptyWindow() {
+  return (
+    <div className="app no-panel app--empty">
+      <WindowBar>
+        <span className="spacer" />
+        <ThemeMenu />
+      </WindowBar>
+      <Sidebar view="files" outline={null} active />
+      <main className="sheet">
+        <div className="empty-window">
+          <span className="wordmark">Quire</span>
+          <p>Open a notebook from the files on the left, or make a new one there.</p>
+        </div>
+      </main>
+    </div>
+  );
+}
+
+function WindowNotice({ text }: { text: string }) {
+  const workspace = useWorkspace();
+  return (
+    <div className="notices" role="status">
+      <div className="notice notice--error">
+        <span>{text}</span>
+        <button className="icon-btn" aria-label="Dismiss" onClick={() => workspace.dismissNotice()}>
+          <X />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function Pages() {
+  const workspace = useWorkspace();
+  const { tabs, notice } = useWorkspaceView();
+  return (
+    <>
+      <div className="shell">
+        {tabs.open.length === 0 ? (
+          <EmptyWindow />
+        ) : (
+          tabs.open.map((path) => (
+            <NotebookPage key={path} path={path} client={workspace.client(path)} active={path === tabs.active} />
+          ))
+        )}
+      </div>
+      {notice !== null && <WindowNotice text={notice} />}
+    </>
+  );
+}
+
+export function Shell({ workspace }: { workspace: Workspace }) {
+  useEffect(() => {
+    const onPop = () => workspace.follow(location.search);
+    // Back in the window: files may have changed outside Quire.
+    const onFocus = () => void workspace.files.refresh();
+    window.addEventListener("popstate", onPop);
+    window.addEventListener("focus", onFocus);
+    return () => {
+      window.removeEventListener("popstate", onPop);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [workspace]);
+
+  return (
+    <WorkspaceContext value={workspace}>
+      <Pages />
+    </WorkspaceContext>
+  );
+}

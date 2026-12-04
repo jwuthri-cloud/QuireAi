@@ -154,7 +154,54 @@ async def test_autosave_external_change_and_reload(tmp_path, monkeypatch):
 
 
 def test_paths_outside_the_root_are_refused(tmp_path):
-    hub = make_hub(tmp_path, "x = 1")
-    for bad in ("../secret.ipynb", "/etc/passwd", "nb.txt", "missing.ipynb"):
+    root = tmp_path / "root"
+    root.mkdir()
+    hub = make_hub(root, "x = 1")
+    ipynb.write(tmp_path / "secret.ipynb", Notebook(cells=[]), None)
+    (root / "secret.ipynb").symlink_to(tmp_path / "secret.ipynb")
+    (root / "same.ipynb").symlink_to(root / "nb.ipynb")
+    bad = ("../secret.ipynb", "/etc/passwd", str(root / "nb.ipynb"), "sub/../nb.ipynb", "secret.ipynb")
+    for path in (*bad, "nb.txt", "missing.ipynb", "nb\0.ipynb"):
         with pytest.raises(NotebookPathError):
-            hub.room(bad)
+            hub.room(path)
+    # One room per notebook, however the path names it.
+    assert hub.room("./nb.ipynb") is hub.room("nb.ipynb") is hub.room("same.ipynb")
+
+
+async def test_each_notebook_keeps_its_own_kernel_with_no_page_open(tmp_path):
+    hub = make_hub(tmp_path, "import os\nname = 'first'\nos.getpid()")
+    (tmp_path / "sub").mkdir()
+    cells = [Cell(id="d0", kind="code", source="import os\nname = 'second'\nos.getpid()")]
+    ipynb.write(tmp_path / "sub" / "other.ipynb", Notebook(cells=cells), None)
+    first, second = hub.room("nb.ipynb"), hub.room("sub/other.ipynb")
+    assert first is not second and hub.kernels() == {}
+
+    async def run(room, cell_id: str) -> str:
+        tab = Connection()
+        room.join(tab)
+        await asyncio.gather(*await room.run_cells([cell_id]))
+        room.leave(tab)  # the tab closes while nothing runs: the room and its kernel stay
+        return room.store.nb.cell(cell_id).outputs[0]["data"]["text/plain"]
+
+    pids = {await run(first, "c0"), await run(second, "d0")}
+    assert len(pids) == 2  # two kernel processes
+    assert hub.kernels() == {"nb.ipynb": "idle", "sub/other.ipynb": "idle"}
+    assert hub.room("nb.ipynb") is first and first.connections == {}
+
+    # A page that comes back finds the same kernel, its variables and the outputs.
+    tab = Connection()
+    first.join(tab)
+    snapshot = drain(tab)[0]
+    assert snapshot["runtime"]["kernel"]["state"] == "idle"
+    assert snapshot["cells"][0]["outputs"][0]["data"]["text/plain"] in pids
+    assert await first.session.evaluate("__import__('json').dumps(name)") == "first"
+
+    # Shutting one kernel down leaves the other alone; the next run starts a new kernel.
+    await first.handle(tab, p.KernelMessage(action="shutdown"))
+    assert first.session is None and first.runtime().kernel.state == "off" and first.runtime().variables == []
+    assert hub.kernels() == {"sub/other.ipynb": "idle"}
+    assert await second.session.evaluate("__import__('json').dumps(name)") == "second"
+    await first.handle(tab, p.KernelMessage(action="shutdown"))  # nothing to shut down: no error
+    restarted = await run(first, "c0")
+    assert restarted not in pids and hub.kernels()["nb.ipynb"] == "idle"
+    await hub.close()

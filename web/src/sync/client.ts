@@ -13,11 +13,13 @@ import type {
   CellKind,
   ClientMessage,
   ClientOp,
+  KernelAction,
   PermissionMode,
   RejectMessage,
   ServerMessage,
   VarsViewRequest,
 } from "../protocol/types";
+import { CellEditors } from "../find/editors";
 import { WidgetLink, isWidgetNews } from "../widgets/link";
 import { QUIRE, withArm } from "./ops";
 import { type NotebookState, reduce } from "./reducer";
@@ -101,6 +103,8 @@ export class NotebookClient {
     post: (message) => this.act(message),
     notify: (text) => this.notify("error", text),
   });
+  /** The open editors of this notebook's cells, for its find bar. Each open notebook has its own. */
+  readonly editors = new CellEditors();
 
   constructor(
     private readonly url: string,
@@ -134,6 +138,8 @@ export class NotebookClient {
   stop(): void {
     this.stopped = true;
     if (this.retryTimer !== null) clearTimeout(this.retryTimer);
+    // Text typed just now goes out first: the socket sends what it was given before it closes.
+    for (const cellId of [...this.drafts.keys()]) this.flush(cellId);
     for (const draft of this.drafts.values()) if (draft.timer !== null) clearTimeout(draft.timer);
     this.socket?.close();
   }
@@ -462,7 +468,7 @@ export class NotebookClient {
     this.act({ t: "agent.ask", cell: null, prompt, attachments });
   }
 
-  kernel(action: "start" | "interrupt" | "restart"): void {
+  kernel(action: KernelAction): void {
     this.act({ t: "kernel", action });
   }
 

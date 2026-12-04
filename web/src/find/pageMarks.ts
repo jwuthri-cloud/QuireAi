@@ -44,8 +44,8 @@ function rangesIn(host: Element, spans: readonly Span[]): Range[] {
   });
 }
 
-/** Marks `matches` on the page. `sources` hold the text that the matches were found in. */
-export function paintMatches(sources: readonly Source[], matches: readonly Match[]): void {
+/** Marks `matches` in the cells under `page`. `sources` hold the text that the matches were found in. */
+export function paintMatches(page: ParentNode, sources: readonly Source[], matches: readonly Match[]): void {
   // Firefox before 140 has no highlight registry: there the matches show in the editors only.
   if (!("highlights" in CSS)) return;
   const spans = new Map<string, Span[]>();
@@ -58,7 +58,7 @@ export function paintMatches(sources: readonly Source[], matches: readonly Match
   for (const { id, text } of sources) {
     const found = spans.get(id);
     if (found === undefined) continue;
-    const host = document.querySelector(`section.cell[data-cell="${CSS.escape(id)}"]`)?.querySelector(VERBATIM);
+    const host = page.querySelector(`section.cell[data-cell="${CSS.escape(id)}"]`)?.querySelector(VERBATIM);
     // An open editor, rendered text or a diff of Claude's edit stands there instead: nothing to mark.
     if (host == null || host.textContent !== text) continue;
     for (const range of rangesIn(host, found)) highlight.add(range);

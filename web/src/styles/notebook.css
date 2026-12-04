@@ -28,25 +28,10 @@
   margin-right: var(--s1);
   border-right: 1px solid var(--line);
 }
-.crumbs {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  min-width: 0;
-  font-size: var(--t-md);
-  color: var(--ink-3);
-}
-.crumbs .file {
-  color: var(--ink-1);
-  font-weight: var(--w-med);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.crumbs .saved {
+.topbar .saved {
   font-size: var(--t-xs);
   color: var(--ink-3);
-  margin-left: 6px;
+  white-space: nowrap;
 }
 .topbar .spacer {
   flex: 1;

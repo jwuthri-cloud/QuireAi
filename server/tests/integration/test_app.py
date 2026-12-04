@@ -5,6 +5,7 @@ import json
 import socket
 import urllib.error
 import urllib.request
+from urllib.parse import quote
 
 import pytest
 import uvicorn
@@ -87,7 +88,7 @@ async def test_login_cookie_guards_the_api(served):
     status, _, text = await asyncio.to_thread(fetch, f"http://{base}/api/files", headers={"Cookie": cookie})
     listed = json.loads(text)
     assert status == 200 and listed["root"] == str(root.resolve())
-    assert [entry["path"] for entry in listed["files"]] == ["a.ipynb"]  # hidden folders are skipped
+    assert [entry["path"] for entry in listed["entries"]] == ["a.ipynb"]  # hidden folders are skipped
 
     other_site = {"Cookie": cookie, "Origin": "https://evil.example"}
     assert (await asyncio.to_thread(fetch, f"http://{base}/api/files", headers=other_site))[0] == 403
@@ -106,6 +107,50 @@ async def test_login_cookie_guards_the_api(served):
         fetch, f"http://{base}/api/notebooks", headers=post, body={"path": "../x.ipynb"}
     )
     assert (again[0], outside[0]) == (409, 400)
+
+
+async def test_files_lists_one_folder_and_stays_inside_the_root(served, tmp_path_factory):
+    base, access, root = served
+    for notebook in ("B.ipynb", "sub/c.ipynb", "sub/deeper/d.ipynb", "node_modules/x.ipynb", "env/y.ipynb"):
+        (root / notebook).parent.mkdir(parents=True, exist_ok=True)
+        ipynb.write(root / notebook, Notebook(cells=[]), None)
+    (root / "env" / "pyvenv.cfg").write_text("home = /usr/bin\n")  # a virtual environment without a dot
+    (root / "__pycache__").mkdir()
+    (root / "Zeta").mkdir()
+    (root / "sub" / "notes.txt").write_text("not a notebook")
+    (root / ".hidden.ipynb").write_text("{}")
+    elsewhere = tmp_path_factory.mktemp("elsewhere")
+    ipynb.write(elsewhere / "out.ipynb", Notebook(cells=[]), None)
+    (root / "out").symlink_to(elsewhere, target_is_directory=True)
+    (root / "out.ipynb").symlink_to(elsewhere / "out.ipynb")
+    (root / "sub" / "link.ipynb").symlink_to(root / "a.ipynb")  # stays inside: listed
+    cookie = {"Cookie": await login(base, access)}
+
+    async def listing(folder: str | None):
+        query = "" if folder is None else f"?folder={quote(folder, safe='')}"
+        status, _, text = await asyncio.to_thread(fetch, f"http://{base}/api/files{query}", headers=cookie)
+        return status, json.loads(text) if status == 200 else text
+
+    status, top = await listing(None)
+    assert status == 200 and top["folder"] == ""
+    assert [(e["name"], e["path"], e["kind"]) for e in top["entries"]] == [
+        ("sub", "sub", "folder"),  # folders first, then notebooks, each by name whatever the case
+        ("Zeta", "Zeta", "folder"),
+        ("a.ipynb", "a.ipynb", "notebook"),
+        ("B.ipynb", "B.ipynb", "notebook"),
+    ]
+    assert all(entry["kernel"] is None for entry in top["entries"])
+    status, sub = await listing("sub/")
+    assert status == 200 and sub["folder"] == "sub"
+    assert [e["path"] for e in sub["entries"]] == ["sub/deeper", "sub/c.ipynb", "sub/link.ipynb"]
+    assert [e["path"] for e in (await listing("./sub/deeper"))[1]["entries"]] == ["sub/deeper/d.ipynb"]
+    assert (await listing(""))[1] == top
+
+    for outside in ("..", "../elsewhere", "/etc", str(root), "sub/../..", "sub/..", "out", "a\0b"):
+        assert (await listing(outside))[0] == 400, outside
+    assert (await listing("missing"))[0] == 404
+    assert (await listing("a.ipynb"))[0] == 404  # a notebook is not a folder
+    assert (await asyncio.to_thread(fetch, f"http://{base}/api/files?folder=sub"))[0] == 401
 
 
 async def test_socket_sends_a_snapshot_and_echoes_edits(served):

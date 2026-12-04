@@ -8,6 +8,7 @@ import {
   Command as CommandIcon,
   Copy,
   FastForward,
+  FolderTree,
   ListTree,
   type LucideIcon,
   Play,
@@ -23,6 +24,7 @@ import {
 } from "lucide-react";
 import { commandById } from "../commands/commands";
 import type { CellKind } from "../protocol/types";
+import type { SidebarView } from "../shell/workspace";
 import type { NotebookState } from "../sync/reducer";
 import { blockOf } from "./arms";
 import { type UiState, useUiActions } from "./ui";
@@ -72,7 +74,13 @@ function hint(command: string): string {
   return keys === undefined ? title : `${title} (${keys})`;
 }
 
-export function Toolbar({ state, ui }: { state: NotebookState; ui: UiState }) {
+/** The views of the sidebar, as the first buttons. */
+const SIDEBAR: { view: SidebarView; command: string; icon: LucideIcon }[] = [
+  { view: "files", command: "view.files", icon: FolderTree },
+  { view: "outline", command: "view.outline", icon: ListTree },
+];
+
+export function Toolbar({ state, ui, sidebar }: { state: NotebookState; ui: UiState; sidebar: SidebarView | null }) {
   const actions = useUiActions();
   const selected = state.cells.find((cell) => cell.id === ui.selected);
   const busy = state.runtime.kernel.state === "busy";
@@ -82,15 +90,18 @@ export function Toolbar({ state, ui }: { state: NotebookState; ui: UiState }) {
   return (
     <div className="toolbar" role="toolbar" aria-label="Notebook actions">
       <div className="tool-group">
-        <button
-          className="icon-btn"
-          aria-label={commandById("view.outline").title}
-          aria-pressed={ui.outline}
-          title={hint("view.outline")}
-          onClick={() => actions.run("view.outline")}
-        >
-          <ListTree />
-        </button>
+        {SIDEBAR.map((entry) => (
+          <button
+            key={entry.view}
+            className="icon-btn"
+            aria-label={commandById(entry.command).title}
+            aria-pressed={sidebar === entry.view}
+            title={hint(entry.command)}
+            onClick={() => actions.run(entry.command)}
+          >
+            <entry.icon />
+          </button>
+        ))}
       </div>
       {GROUPS.map((group, index) => (
         <div key={index} className="tool-group">

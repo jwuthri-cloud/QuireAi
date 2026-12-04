@@ -1,4 +1,7 @@
-/** One open notebook: connects the sync client, owns the view state and the keyboard. */
+/**
+ * One open notebook: runs its sync client, owns its view state and, while it is the one on show, the
+ * keyboard. The window keeps a page for each open notebook; the pages that are not on show are inert.
+ */
 
 import {
   type CSSProperties,
@@ -20,11 +23,15 @@ import type { EditorHandle } from "../editor/CodeEditor";
 import type { MentionData } from "../editor/mentions";
 import { FindBar, type FindHandle, findHasFocus } from "../find/FindBar";
 import { Resizer, rememberSize, storedSize } from "../lib/Resizer";
+import { ThemeMenu } from "../lib/ThemeMenu";
 import { Outline } from "../outline/Outline";
 import { cellsOnPage } from "../outline/sections";
 import { useSelectionOnPage } from "../outline/useSelectionOnPage";
 import { Panel } from "../panel/Panel";
-import { NotebookClient } from "../sync/client";
+import { Sidebar } from "../shell/Sidebar";
+import { WindowBar } from "../shell/WindowBar";
+import { useWorkspace, useWorkspaceView } from "../shell/workspace";
+import type { NotebookClient } from "../sync/client";
 import type { NotebookState } from "../sync/reducer";
 import { ClientProvider, useClientView } from "../sync/store";
 import { Notebook } from "./Notebook";
@@ -36,16 +43,10 @@ import { commandKey, globalKey } from "./keyboard";
 import { INITIAL_UI, type UiActions, UiActionsContext, type UiState, reduceUi } from "./ui";
 
 const PANEL_KEY = "quire.panel";
-const OUTLINE_KEY = "quire.outline";
 const PANEL_WIDTH_KEY = "quire.panel.width";
 const TERMINAL_HEIGHT_KEY = "quire.terminal.height";
 const CHORD_MS = 1000;
 const IS_MAC = navigator.userAgent.includes("Mac");
-
-function socketUrl(path: string): string {
-  const scheme = location.protocol === "https:" ? "wss" : "ws";
-  return `${scheme}://${location.host}/ws?path=${encodeURIComponent(path)}`;
-}
 
 function initialUi(): UiState {
   try {
@@ -53,7 +54,6 @@ function initialUi(): UiState {
       ...INITIAL_UI,
       panel: localStorage.getItem(PANEL_KEY) !== "hidden",
       drawer: storedDrawer(),
-      outline: localStorage.getItem(OUTLINE_KEY) === "shown",
     };
   } catch {
     return INITIAL_UI; // storage blocked: the panel starts open
@@ -83,25 +83,46 @@ function mentionData(state: NotebookState | null): MentionData {
   };
 }
 
+/** Before the first snapshot: the tabs stay usable, to go to another notebook or close this one. */
 function Waiting({ failures }: { failures: number }) {
   return (
-    <div className="waiting" role="status">
-      <span className="wordmark">Quire</span>
-      {failures === 0 ? (
-        <p>Opening the notebook…</p>
-      ) : (
-        <p>
-          Cannot reach the Quire server. Check that <code>quire</code> is still running and that you opened the link
-          it printed. Trying again…
-        </p>
-      )}
+    <div className="app no-panel">
+      <WindowBar>
+        <span className="spacer" />
+        <ThemeMenu />
+      </WindowBar>
+      <main className="sheet">
+        <div className="waiting" role="status">
+          <span className="wordmark">Quire</span>
+          {failures === 0 ? (
+            <p>Opening the notebook…</p>
+          ) : (
+            <p>
+              Cannot reach the Quire server, or this notebook. Check that <code>quire</code> is still running and
+              that the file is still there. Trying again…
+            </p>
+          )}
+        </div>
+      </main>
     </div>
   );
 }
 
-export function NotebookPage({ path }: { path: string }) {
-  const client = useMemo(() => new NotebookClient(socketUrl(path)), [path]);
+interface NotebookPageProps {
+  /** The notebook, relative to the served folder. */
+  path: string;
+  client: NotebookClient;
+  /** The notebook on show. */
+  active: boolean;
+}
+
+export function NotebookPage({ path, client, active }: NotebookPageProps) {
   const view = useClientView(client);
+  const workspace = useWorkspace();
+  const { sidebar } = useWorkspaceView();
+  const page = useRef<HTMLDivElement>(null);
+  /** Read from the page itself, not from the props: it is right also in a handler that runs while the page changes. */
+  const shown = useCallback(() => page.current !== null && !page.current.inert, []);
   const [ui, dispatch] = useReducer(reduceUi, undefined, initialUi);
   const composer = useRef<EditorHandle>(null);
   const find = useRef<FindHandle>(null);
@@ -121,9 +142,9 @@ export function NotebookPage({ path }: { path: string }) {
     ...(panelWidth !== null && { "--panel-w": `clamp(280px, ${panelWidth}px, calc(100vw - 480px))` }),
     ...(terminalHeight !== null && { "--terminal-h": `clamp(120px, ${terminalHeight}px, calc(100vh - 240px))` }),
   } as CSSProperties;
-  const live = useRef({ view, ui });
+  const live = useRef({ view, ui, sidebar });
   useLayoutEffect(() => {
-    live.current = { view, ui };
+    live.current = { view, ui, sidebar };
   });
 
   useEffect(() => {
@@ -131,31 +152,43 @@ export function NotebookPage({ path }: { path: string }) {
     return () => client.stop();
   }, [client]);
 
-  useEffect(() => {
+  // Going out of sight, the page gives up the keyboard but stays in its mode: an open editor is still
+  // open when the page comes back, and gets the keyboard again, with its cursor where it was.
+  useLayoutEffect(() => {
+    if (!active) {
+      const focused = document.activeElement;
+      if (focused instanceof HTMLElement && page.current?.contains(focused)) focused.blur();
+      return;
+    }
     document.title = `${path.slice(path.lastIndexOf("/") + 1)} · Quire`;
-  }, [path]);
+    const { ui: now } = live.current;
+    if (now.mode === "edit" && now.selected !== null) client.editors.of(now.selected)?.focus();
+  }, [active, client, path]);
 
   const actions = useMemo(() => {
     const self: UiActions = {
       select: (id) => dispatch({ type: "select", id }),
       edit: (id, at) => dispatch({ type: "edit", id, at: at ?? null }),
-      leaveEdit: () => dispatch({ type: "command" }),
+      leaveEdit: () => {
+        if (shown()) dispatch({ type: "command" }); // out of sight, the focus went because the page went
+      },
       blurred: (id) => {
         // The find bar shows a match in the editor of this cell: the cell stays open while the bar has the focus.
-        if (!findHasFocus()) dispatch({ type: "blurred", id });
+        if (shown() && !findHasFocus()) dispatch({ type: "blurred", id });
       },
       inspect: (turn) => dispatch({ type: "inspect", turn }),
       setPalette: (open) => dispatch({ type: "palette", open }),
       setPromptEditor: (open) => dispatch({ type: "prompt", open }),
       showTab: (group, arm) => dispatch({ type: "tab", group, arm }),
       run(command, cell) {
-        const { view: now, ui: current } = live.current;
+        const { view: now, ui: current, sidebar: side } = live.current;
         if (now.state === null) return;
         if (cell !== undefined && current.selected !== cell) dispatch({ type: "select", id: cell });
         execute(command, {
           client,
           state: now.state,
           ui: cell === undefined ? current : { ...current, selected: cell },
+          sidebar: side,
           actions: self,
           setPanel(open) {
             remember(PANEL_KEY, open);
@@ -165,10 +198,7 @@ export function NotebookPage({ path }: { path: string }) {
             rememberDrawer(tab);
             dispatch({ type: "drawer", tab });
           },
-          setOutline(open) {
-            remember(OUTLINE_KEY, open);
-            dispatch({ type: "outline", open });
-          },
+          setSidebar: (to) => workspace.setSidebar(to),
           focusComposer() {
             dispatch({ type: "panel", open: true });
             // The panel may have been hidden: focus once it is laid out again.
@@ -184,7 +214,7 @@ export function NotebookPage({ path }: { path: string }) {
       },
     };
     return self;
-  }, [client]);
+  }, [client, shown, workspace]);
 
   // Keep a valid selection: the first cell at start, a neighbour when the selected cell is deleted.
   const cells = view.state?.cells;
@@ -212,6 +242,7 @@ export function NotebookPage({ path }: { path: string }) {
   useEffect(() => {
     let chord: { key: string; at: number } | null = null;
     const onKey = (event: KeyboardEvent) => {
+      if (!shown()) return; // the keys belong to the notebook on show
       const input = {
         key: event.key,
         shift: event.shiftKey,
@@ -244,57 +275,66 @@ export function NotebookPage({ path }: { path: string }) {
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [actions]);
+  }, [actions, shown]);
 
   const mentions = useCallback(() => mentionData(client.getView().state), [client]);
 
   return (
-    <ClientProvider client={client}>
-      {view.state === null ? (
-        <Waiting failures={view.failures} />
-      ) : (
-        <UiActionsContext value={actions}>
-          <div className={ui.panel ? "app" : "app no-panel"} style={sizes}>
-            <TopBar state={view.state} connection={view.connection} ui={ui} />
-            <Toolbar state={view.state} ui={ui} />
-            <FindBar
-              ref={find}
-              state={view.state}
-              drafts={view.drafts}
-              ui={ui}
-              onClose={() => dispatch({ type: "find", open: false })}
-            />
-            {ui.outline && <Outline cells={view.state.cells} selected={ui.selected} />}
-            <main className="sheet">
-              <Banners runtime={view.state.runtime} />
-              <Notebook state={view.state} drafts={view.drafts} ui={ui} mentions={mentions} />
-            </main>
-            {ui.drawer !== null && (
-              <>
-                <Drawer path={path} state={view.state} tab={ui.drawer} />
-                <Resizer
-                  axis="y"
-                  label="Resize the terminal and the variables"
-                  measure={() => document.querySelector(".drawer")?.getBoundingClientRect().height ?? 0}
-                  sizeAt={(pointer) => window.innerHeight - pointer.clientY}
-                  onResize={resizeTerminal}
+    <div ref={page} className="page" inert={!active}>
+      <ClientProvider client={client}>
+        {view.state === null ? (
+          <Waiting failures={view.failures} />
+        ) : (
+          <UiActionsContext value={actions}>
+            <div className={ui.panel ? "app" : "app no-panel"} style={sizes}>
+              <TopBar state={view.state} connection={view.connection} ui={ui} />
+              <Toolbar state={view.state} ui={ui} sidebar={sidebar} />
+              <FindBar
+                ref={find}
+                state={view.state}
+                drafts={view.drafts}
+                ui={ui}
+                active={active}
+                onClose={() => dispatch({ type: "find", open: false })}
+              />
+              {sidebar !== null && (
+                <Sidebar
+                  view={sidebar}
+                  outline={<Outline cells={view.state.cells} selected={ui.selected} />}
+                  active={active}
                 />
-              </>
-            )}
-            <Panel state={view.state} ui={ui} composer={composer} mentions={mentions} />
-            <Resizer
-              axis="x"
-              label="Resize the Claude panel"
-              measure={() => document.querySelector(".panel")?.getBoundingClientRect().width ?? 0}
-              sizeAt={(pointer) => window.innerWidth - pointer.clientX}
-              onResize={resizePanel}
-            />
-          </div>
-          {ui.palette && <Palette />}
-          {ui.prompt && <PromptEditor />}
-        </UiActionsContext>
-      )}
-      <Notices notices={view.notices} />
-    </ClientProvider>
+              )}
+              <main className="sheet">
+                <Banners runtime={view.state.runtime} />
+                <Notebook state={view.state} drafts={view.drafts} ui={ui} mentions={mentions} />
+              </main>
+              {ui.drawer !== null && (
+                <>
+                  <Drawer path={path} state={view.state} tab={ui.drawer} />
+                  <Resizer
+                    axis="y"
+                    label="Resize the terminal and the variables"
+                    measure={() => page.current?.querySelector(".drawer")?.getBoundingClientRect().height ?? 0}
+                    sizeAt={(pointer) => window.innerHeight - pointer.clientY}
+                    onResize={resizeTerminal}
+                  />
+                </>
+              )}
+              <Panel state={view.state} ui={ui} composer={composer} mentions={mentions} />
+              <Resizer
+                axis="x"
+                label="Resize the Claude panel"
+                measure={() => page.current?.querySelector(".panel")?.getBoundingClientRect().width ?? 0}
+                sizeAt={(pointer) => window.innerWidth - pointer.clientX}
+                onResize={resizePanel}
+              />
+            </div>
+            {ui.palette && <Palette />}
+            {ui.prompt && <PromptEditor />}
+          </UiActionsContext>
+        )}
+        <Notices notices={view.notices} />
+      </ClientProvider>
+    </div>
   );
 }

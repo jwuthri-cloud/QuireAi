@@ -1,4 +1,4 @@
-/** View state that is not part of the notebook: selection, mode, open overlays. */
+/** View state of one open notebook that is not part of the notebook: selection, mode, open overlays. */
 
 import { createContext, useContext } from "react";
 import type { Point } from "../editor/CodeEditor";
@@ -21,8 +21,6 @@ export interface UiState {
   panel: boolean;
   /** The open tab of the drawer under the notebook, or null when the drawer is closed. */
   drawer: DrawerTab | null;
-  /** The outline is shown, on the left of the notebook. */
-  outline: boolean;
   /** The turn whose context packet the panel shows open. */
   inspector: string | null;
   /** The open tab of each block of arms. */
@@ -39,7 +37,6 @@ export type UiEvent =
   | { type: "find"; open: boolean }
   | { type: "panel"; open: boolean }
   | { type: "drawer"; tab: DrawerTab | null }
-  | { type: "outline"; open: boolean }
   | { type: "inspect"; turn: string | null }
   | { type: "tab"; group: string; arm: string };
 
@@ -52,7 +49,6 @@ export const INITIAL_UI: UiState = {
   find: false,
   panel: true,
   drawer: null,
-  outline: false,
   inspector: null,
   tabs: {},
 };
@@ -81,8 +77,6 @@ export function reduceUi(state: UiState, event: UiEvent): UiState {
       return { ...state, panel: event.open };
     case "drawer":
       return { ...state, drawer: event.tab };
-    case "outline":
-      return { ...state, outline: event.open };
     case "inspect":
       return { ...state, inspector: event.turn, panel: event.turn === null ? state.panel : true };
     case "tab":

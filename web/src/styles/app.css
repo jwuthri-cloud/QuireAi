@@ -1,4 +1,4 @@
-/* app.css — live states, outputs by type, overlays, the start page. */
+/* app.css — live states, outputs by type, overlays. */
 
 /* ---------- frame ---------- */
 .app.no-panel {
@@ -43,9 +43,6 @@ body.is-resizing {
 body.is-resizing iframe,
 body.is-resizing .terminal-host {
   pointer-events: none;
-}
-a.wordmark {
-  text-decoration: none;
 }
 button.pill {
   cursor: default;
@@ -816,97 +813,6 @@ button.ctx-row:hover {
 }
 .ctx-link:hover {
   color: var(--ink-1);
-}
-
-/* ---------- start page ---------- */
-.start {
-  max-width: 720px;
-  margin: 0 auto;
-  padding: var(--s8) var(--s5) var(--s12);
-}
-.start-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: var(--s12);
-}
-.start-head .wordmark {
-  border: 0;
-  font-size: 28px;
-}
-.start h1 {
-  margin: 0;
-  font-family: var(--font-display);
-  font-weight: 400;
-  font-size: var(--d-lg);
-  line-height: 1.08;
-}
-.start-root {
-  margin: 6px 0 var(--s6);
-  font-family: var(--font-mono);
-  font-size: var(--t-sm);
-  color: var(--ink-3);
-  overflow-wrap: anywhere;
-}
-.start-note {
-  max-width: 56ch;
-  color: var(--ink-2);
-}
-.start-new {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s2);
-  margin-bottom: var(--s6);
-}
-.start-new input {
-  flex: 1;
-  min-width: 220px;
-  height: 28px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: var(--r-sm);
-  background: var(--surface-1);
-  box-shadow: inset 0 0 0 1px var(--line);
-}
-.start-new input::placeholder {
-  color: var(--ink-3);
-}
-.start-new .btn:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-.start-problem {
-  flex-basis: 100%;
-  margin: 0;
-  font-size: var(--t-sm);
-  color: var(--bad);
-}
-.start-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.start-list a {
-  display: flex;
-  align-items: baseline;
-  gap: var(--s3);
-  padding: 9px 0;
-  border-bottom: 1px solid var(--line);
-  color: var(--ink-1);
-  text-decoration: none;
-}
-.start-list a:hover .name {
-  color: var(--accent-ink);
-}
-.start-list .name {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.start-list .when {
-  font-size: var(--t-xs);
-  color: var(--ink-3);
-  white-space: nowrap;
 }
 
 /* ---------- narrow windows: the panel goes under the notebook's width budget ---------- */

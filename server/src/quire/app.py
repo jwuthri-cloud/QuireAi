@@ -1,9 +1,8 @@
-"""The HTTP and WebSocket surface: login, the notebook list, one socket per open notebook, the web app."""
+"""The HTTP and WebSocket surface: login, the served folder, one socket per open notebook, the web app."""
 
 import asyncio
 import contextlib
 import logging
-import os
 from collections.abc import AsyncIterator, Callable
 from pathlib import Path
 from urllib.parse import quote
@@ -22,14 +21,13 @@ from .agent.prompt import SYSTEM_PROMPT, PromptStore
 from .auth import Access
 from .doc import ipynb
 from .doc.model import Cell, Notebook
+from .files import FolderListing, PathError, inside, list_folder, normal
 from .hub import Agent, Connection, Hub, NotebookPathError, Room
 from .terminal import Terminals
 
 log = logging.getLogger("quire")
 
-SKIPPED_FOLDERS = {"node_modules", "__pycache__", "site-packages"}
 TERMINAL_BACKLOG_BYTES = 1024 * 1024  # output waiting for one page; above this the terminal stops reading
-MAX_LISTED = 500
 
 
 class HostCheck:
@@ -49,18 +47,6 @@ class HostCheck:
                     await PlainTextResponse("unknown host", status_code=403)(scope, receive, send)
                 return
         await self.app(scope, receive, send)
-
-
-def list_notebooks(root: Path) -> list[dict[str, object]]:
-    found = []
-    for folder, subfolders, files in os.walk(root):
-        subfolders[:] = [name for name in subfolders if name[0] != "." and name not in SKIPPED_FOLDERS]
-        for name in files:
-            if name.endswith(".ipynb"):
-                path = Path(folder) / name
-                found.append({"path": str(path.relative_to(root)), "modified": path.stat().st_mtime})
-    found.sort(key=lambda entry: entry["modified"], reverse=True)
-    return found[:MAX_LISTED]
 
 
 def create_app(
@@ -90,9 +76,20 @@ def create_app(
         return response
 
     async def files(request: Request) -> Response:
-        return refused(request) or JSONResponse(
-            {"root": str(hub.root), "files": await asyncio.to_thread(list_notebooks, hub.root)}
-        )
+        """GET ?folder=<path>: the folders and notebooks right in that folder; without it, in the root."""
+        denied = refused(request)
+        if denied is not None:
+            return denied
+        relative = request.query_params.get("folder", "")
+        try:
+            folder = inside(hub.root, relative)
+        except PathError as error:
+            return PlainTextResponse(str(error), status_code=400)
+        if not folder.is_dir():
+            return PlainTextResponse(f"no such folder: {relative}", status_code=404)
+        entries = await asyncio.to_thread(list_folder, hub.root, relative, hub.kernels())
+        listing = FolderListing(root=str(hub.root), folder=normal(relative), entries=entries)
+        return Response(listing.model_dump_json(), media_type="application/json")
 
     async def create_notebook(request: Request) -> Response:
         denied = refused(request)

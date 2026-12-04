@@ -6,8 +6,9 @@ import { COMMANDS, type CommandContext, execute } from "../commands/commands";
 import { Notebook } from "../notebook/Notebook";
 import { Toolbar } from "../notebook/Toolbar";
 import { commandKey, globalKey } from "../notebook/keyboard";
-import { INITIAL_UI, type UiActions, UiActionsContext, type UiState, reduceUi } from "../notebook/ui";
+import { INITIAL_UI, type UiActions, UiActionsContext, type UiState } from "../notebook/ui";
 import type { ArmsBlock, Cell, ClientMessage, ServerMessage, Snapshot } from "../protocol/types";
+import type { SidebarView } from "../shell/workspace";
 import { NotebookClient, type SocketLike } from "../sync/client";
 import { applyOp, flagsOf } from "../sync/ops";
 import { reduce } from "../sync/reducer";
@@ -262,26 +263,27 @@ class FakeSocket implements SocketLike {
   close(): void {}
 }
 
-/** Runs one command with one cell selected. Returns what it sent (`sent` fills as it goes), what got selected, and the outline it asked for. */
-function command(id: string, selected: string, list: Cell[], ui: Partial<UiState> = {}) {
+/** Runs one command with one cell selected. Returns what it sent (`sent` fills as it goes), what got selected, and the sidebar it asked for. */
+function command(id: string, selected: string, list: Cell[], ui: Partial<UiState> = {}, sidebar: SidebarView | null = null) {
   let socket!: FakeSocket;
   const client = new NotebookClient("ws://test/ws", () => (socket = new FakeSocket()));
   client.start();
   socket.onopen?.();
   socket.onmessage?.(JSON.stringify(makeSnapshot(list) satisfies ServerMessage));
   const picked: string[] = [];
-  const outlines: boolean[] = [];
+  const sidebars: (SidebarView | null)[] = [];
   const actions = { select: (cell: string) => picked.push(cell), edit: (cell: string) => picked.push(cell), leaveEdit() {} };
   const ctx = {
     client,
     state: client.getView().state!,
     ui: { ...INITIAL_UI, selected, ...ui },
+    sidebar,
     actions: actions as unknown as UiActions,
-    setOutline: (open: boolean) => outlines.push(open),
+    setSidebar: (view: SidebarView | null) => sidebars.push(view),
   } as unknown as CommandContext;
   execute(id, ctx);
   const ops = socket.sent.flatMap((message) => (message.t === "op" ? message.ops : []));
-  return { sent: socket.sent, ops, picked, outlines };
+  return { sent: socket.sent, ops, picked, sidebars };
 }
 
 describe("commands of the outline and the folds", () => {
@@ -320,14 +322,15 @@ describe("commands of the outline and the folds", () => {
     expect(sent).toEqual([{ t: "exec", cells: ["intro", "load", "drop", "count", "draw", "end"] }]);
   });
 
-  it("show or hide the outline", () => {
-    expect(command("view.outline", "load", cells()).outlines).toEqual([true]);
-    expect(command("view.outline", "load", cells(), { outline: true }).outlines).toEqual([false]);
-    expect(INITIAL_UI.outline).toBe(false); // hidden until asked for
-    expect(reduceUi(INITIAL_UI, { type: "outline", open: true }).outline).toBe(true);
+  it("show or hide the outline in the sidebar, which also shows the files", () => {
+    expect(command("view.outline", "load", cells()).sidebars).toEqual(["outline"]);
+    expect(command("view.outline", "load", cells(), {}, "outline").sidebars).toEqual([null]);
+    expect(command("view.outline", "load", cells(), {}, "files").sidebars).toEqual(["outline"]);
+    expect(command("view.files", "load", cells(), {}, "outline").sidebars).toEqual(["files"]);
+    expect(command("view.files", "load", cells(), {}, "files").sidebars).toEqual([null]);
   });
 
-  it("have their keys: left and right arrow in command mode, Cmd+Shift+O everywhere", () => {
+  it("have their keys: left and right arrow in command mode, Cmd+Shift+O and Cmd+Shift+E everywhere", () => {
     const press = (key: string, held: { shift?: boolean; mod?: boolean } = {}) => ({
       key,
       shift: held.shift ?? false,
@@ -339,8 +342,10 @@ describe("commands of the outline and the folds", () => {
       commandKey(press("ArrowLeft"), null).command,
       commandKey(press("ArrowRight"), null).command,
       globalKey(press("O", { mod: true, shift: true })),
+      globalKey(press("E", { mod: true, shift: true })),
     ];
-    expect(produced).toEqual(["cell.fold-close", "cell.fold-open", "view.outline"]);
+    expect(produced).toEqual(["cell.fold-close", "cell.fold-open", "view.outline", "view.files"]);
+    expect(globalKey(press("e", { mod: true }))).toBeNull(); // Cmd+E stays the browser's
     const known = new Set(COMMANDS.map((entry) => entry.id));
     expect([...produced, "cell.fold"].every((id) => id !== null && known.has(id))).toBe(true);
     expect(globalKey(press("o", { mod: true }))).toBeNull(); // Cmd+O stays the browser's
@@ -361,13 +366,14 @@ const ACTIONS: UiActions = {
 
 interface Scene {
   ui?: Partial<UiState>;
+  sidebar?: SidebarView | null;
   /** Text typed in a cell that the server does not hold yet, by cell id. */
   drafts?: Record<string, string>;
   /** The turns of the chat and of the arms. */
   work?: Partial<Snapshot>;
 }
 
-function render(what: "notebook" | "outline" | "toolbar", list: Cell[], { ui, drafts = {}, work }: Scene = {}): string {
+function render(what: "notebook" | "outline" | "toolbar", list: Cell[], { ui, sidebar = null, drafts = {}, work }: Scene = {}): string {
   const client = new NotebookClient("ws://test/ws", () => {
     throw new Error("the render tests never connect");
   });
@@ -378,7 +384,7 @@ function render(what: "notebook" | "outline" | "toolbar", list: Cell[], { ui, dr
       <UiActionsContext value={ACTIONS}>
         {what === "notebook" && <Notebook state={state} drafts={drafts} ui={view} mentions={() => ({ cells: [], variables: [] })} />}
         {what === "outline" && <Outline cells={state.cells} selected={view.selected} />}
-        {what === "toolbar" && <Toolbar state={state} ui={view} />}
+        {what === "toolbar" && <Toolbar state={state} ui={view} sidebar={sidebar} />}
       </UiActionsContext>
     </ClientProvider>,
   );
@@ -456,9 +462,13 @@ describe("the page", () => {
     expect(render("outline", [makeCell("code"), text("words", "No heading here.")])).toContain("No headings in this notebook.");
   });
 
-  it("has a toolbar button for the outline, pressed while it is shown", () => {
-    const button = 'aria-label="Show or hide the outline" aria-pressed="false" title="Show or hide the outline (⌘⇧O)"';
-    expect(render("toolbar", cells())).toContain(button);
-    expect(render("toolbar", cells(), { ui: { outline: true } })).toContain(button.replace("false", "true"));
+  it("has toolbar buttons for the outline and the files, pressed while shown", () => {
+    const outline = 'aria-label="Show or hide the outline" aria-pressed="false" title="Show or hide the outline (⌘⇧O)"';
+    const files = 'aria-label="Show or hide the files" aria-pressed="false" title="Show or hide the files (⌘⇧E)"';
+    expect(render("toolbar", cells())).toContain(outline);
+    expect(render("toolbar", cells())).toContain(files);
+    expect(render("toolbar", cells(), { sidebar: "outline" })).toContain(outline.replace("false", "true"));
+    expect(render("toolbar", cells(), { sidebar: "outline" })).toContain(files);
+    expect(render("toolbar", cells(), { sidebar: "files" })).toContain(files.replace("false", "true"));
   });
 });

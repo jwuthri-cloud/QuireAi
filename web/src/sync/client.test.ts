@@ -45,6 +45,16 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 describe("NotebookClient source drafts", () => {
+  it("sends the text typed just before it stops, as when its tab closes", () => {
+    const { client, sockets, socket } = connect();
+    client.editSource("a", "x = 9");
+    client.stop();
+    expect(socket.take()).toMatchObject([{ t: "op", ops: [{ type: "cell.source", id: "a", source: "x = 9" }] }]);
+    vi.advanceTimersByTime(10_000);
+    expect(socket.take()).toEqual([]); // nothing more, and no new socket
+    expect(sockets).toHaveLength(1);
+  });
+
   it("debounces typing and bases the op on the cell revision", () => {
     const { client, socket } = connect();
     client.editSource("a", "x =");

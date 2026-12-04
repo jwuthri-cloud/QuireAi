@@ -2,7 +2,6 @@
 
 import { type RefObject, useEffect, useMemo, useRef } from "react";
 import type { EditorHandle, EditorProps, Point } from "../editor/CodeEditor";
-import { cellFind } from "../find/editors";
 import { useUiActions } from "../notebook/ui";
 import type { Cell } from "../protocol/types";
 import { useClient } from "../sync/store";
@@ -50,7 +49,7 @@ export function useCellEditor(cell: Cell, editing: boolean, focusPoint: Point | 
     [actions],
   );
   // The find bar reaches the editor of this cell through this, and shows its matches in it.
-  const extensions = useMemo(() => cellFind(id), [id]);
+  const extensions = useMemo(() => client.editors.extension(id), [client, id]);
 
   return {
     ref: handle,

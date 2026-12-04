@@ -14,7 +14,7 @@ import { blockOf, visibleCells } from "../notebook/arms";
 import { type UiState, useUiActions } from "../notebook/ui";
 import type { NotebookState } from "../sync/reducer";
 import { useClient } from "../sync/store";
-import { editorOf, inCellEditor, replaceIn, selectIn, showMatches } from "./editors";
+import { replaceIn, selectIn } from "./editors";
 import { clearMatches, paintMatches } from "./pageMarks";
 import {
   type Edit,
@@ -47,6 +47,8 @@ interface FindBarProps {
   state: NotebookState;
   drafts: Readonly<Record<string, string>>;
   ui: UiState;
+  /** The notebook is the one on show: only then are its matches marked on the page. */
+  active: boolean;
   onClose(): void;
 }
 
@@ -70,8 +72,9 @@ function onEnter(action: (shift: boolean) => void): (event: KeyboardEvent<HTMLIn
 }
 
 /** Always mounted, so that the query is still there when the bar opens again; closed, it renders nothing. */
-export function FindBar({ ref, state, drafts, ui, onClose }: FindBarProps) {
+export function FindBar({ ref, state, drafts, ui, active, onClose }: FindBarProps) {
   const client = useClient();
+  const { editors } = client;
   const actions = useUiActions();
   const open = ui.find;
   const [query, setQuery] = useState("");
@@ -119,15 +122,17 @@ export function FindBar({ ref, state, drafts, ui, onClose }: FindBarProps) {
 
   // The open editors mark the matches themselves.
   useEffect(() => {
-    showMatches(open ? search : null);
-    return () => showMatches(null);
-  }, [open, search]);
+    editors.show(open ? search : null);
+    return () => editors.show(null);
+  }, [editors, open, search]);
 
   // The other cells are marked on the page. After every render: which cells show their source as
   // static text changes with the selection, with the cells themselves and with Claude's proposals.
+  // The page has one set of marks: the notebook on show paints it.
   useEffect(() => {
-    if (matches.length === 0) return;
-    paintMatches(sources, matches);
+    const page = bar.current?.closest(".app");
+    if (!active || matches.length === 0 || page == null) return;
+    paintMatches(page, sources, matches);
     return clearMatches;
   });
 
@@ -136,7 +141,7 @@ export function FindBar({ ref, state, drafts, ui, onClose }: FindBarProps) {
   const liveSources = (): Source[] =>
     cells.map((cell) => ({
       id: cell.id,
-      text: editorOf(cell.id)?.state.doc.toString() ?? editorText(client.sourceOf(cell)),
+      text: editors.of(cell.id)?.state.doc.toString() ?? editorText(client.sourceOf(cell)),
     }));
 
   /** Goes to a match: its cell opens for editing with the match selected, and the bar keeps the keyboard. */
@@ -151,7 +156,7 @@ export function FindBar({ ref, state, drafts, ui, onClose }: FindBarProps) {
     // The editor took the focus when its cell opened. The bar takes it back before the match is
     // selected: an editor that changes while it has the focus tells its cell that typing started.
     keeper?.focus();
-    const view = editorOf(match.cell);
+    const view = editors.of(match.cell);
     if (view === undefined) throw new Error(`cell '${match.cell}' is open for editing but has no editor`);
     selectIn(view, match);
   };
@@ -171,7 +176,7 @@ export function FindBar({ ref, state, drafts, ui, onClose }: FindBarProps) {
 
   /** Changes a cell's source as typing does: in its editor when one is open, else as a draft that the client sends. */
   const write = (cell: string, edits: readonly Edit[], text: string) => {
-    const view = editorOf(cell);
+    const view = editors.of(cell);
     if (view === undefined) client.editSource(cell, text);
     else replaceIn(view, edits);
   };
@@ -207,7 +212,7 @@ export function FindBar({ ref, state, drafts, ui, onClose }: FindBarProps) {
   const close = () => {
     // The keyboard goes to the editor that shows a match, or that the bar was opened from; else to
     // what had the focus before.
-    const editor = ui.mode === "edit" && ui.selected !== null ? editorOf(ui.selected) : undefined;
+    const editor = ui.mode === "edit" && ui.selected !== null ? editors.of(ui.selected) : undefined;
     if (editor !== undefined) editor.focus();
     else if (origin.current?.isConnected === true) origin.current.focus();
     onClose();
@@ -217,7 +222,7 @@ export function FindBar({ ref, state, drafts, ui, onClose }: FindBarProps) {
   // focus goes elsewhere than into a cell's editor, the notebook is in command mode again.
   const left = (event: FocusEvent<HTMLDivElement>) => {
     const to = event.relatedTarget;
-    if (to instanceof Node && (event.currentTarget.contains(to) || inCellEditor(to))) return;
+    if (to instanceof Node && (event.currentTarget.contains(to) || editors.contain(to))) return;
     // The window lost the focus, not the bar: the bar has it again when the window comes back.
     if (!document.hasFocus()) return;
     actions.leaveEdit();
