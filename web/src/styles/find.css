@@ -1,0 +1,102 @@
+/* find.css: the find bar, and the marks on the matches. Loaded with the bar. */
+
+/* The bar shares the toolbar's row of the page grid and starts right under the toolbar (38px: the
+   height of .toolbar). The row grows by the bar's height, so the notebook column gets shorter and
+   nothing in it is covered. */
+.find {
+  grid-column: 1;
+  grid-row: 2;
+  margin-top: 38px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 6px var(--s4) 6px var(--s5);
+  border-bottom: 1px solid var(--line);
+}
+.find-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+/* under the search field: past the button that shows this row */
+.find-row--replace {
+  padding-left: 30px;
+}
+.find-input {
+  flex: 0 1 300px;
+  min-width: 80px;
+  height: 26px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: var(--surface-1);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  font-family: var(--font-mono);
+  font-size: var(--t-sm);
+  outline: none;
+}
+.find-input::placeholder {
+  font-family: var(--font-ui);
+  color: var(--ink-3);
+}
+.find-input:focus {
+  box-shadow: inset 0 0 0 1px var(--focus-line);
+}
+.find-input[aria-invalid="true"] {
+  box-shadow: inset 0 0 0 1px var(--bad);
+}
+.find .icon-btn {
+  flex: none;
+  width: 26px;
+  height: 26px;
+}
+.find .icon-btn[aria-pressed="true"] {
+  background: var(--surface-3);
+  color: var(--ink-1);
+}
+.find .btn {
+  flex: none;
+}
+/* Nothing to go to or to replace. Not `disabled`: a button that is turned off while it has the focus
+   takes the keys with it, Esc included. */
+.find [aria-disabled="true"],
+.find [aria-disabled="true"]:hover {
+  background: none;
+  color: var(--ink-4);
+  cursor: default;
+}
+.find-count {
+  flex: none;
+  min-width: 76px;
+  padding: 0 6px;
+  font-size: var(--t-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+.find-count.is-bad {
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--bad);
+}
+
+/* ---------- the matches ---------- */
+/* One amber in every theme, like a browser's own find marks. The value is written out in each rule:
+   `::highlight()` does not read the page's custom properties in every browser. */
+.cm-editor.cm-quire .find-match {
+  border-radius: 2px;
+  background: rgba(233, 179, 95, 0.32);
+}
+/* the match the bar is at */
+.cm-editor.cm-quire .find-match--current {
+  background: rgba(233, 179, 95, 0.55);
+  box-shadow: 0 0 0 1px rgba(233, 179, 95, 0.9);
+}
+/* cells without an open editor: see find/pageMarks.ts */
+::highlight(quire-find) {
+  background-color: rgba(233, 179, 95, 0.32);
+}

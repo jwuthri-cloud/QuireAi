@@ -16,6 +16,8 @@ export interface CommandContext {
   setPanel(open: boolean): void;
   setTerminal(open: boolean): void;
   focusComposer(): void;
+  /** Shows the find bar and puts the cursor in it. */
+  openFind(): void;
 }
 
 export interface Command {
@@ -201,6 +203,7 @@ export const COMMANDS: readonly Command[] = [
   { id: "claude.mode-read", title: "Claude may: read only", run: (ctx) => ctx.client.setMode("read") },
   { id: "claude.mode-ask", title: "Claude may: edit and run after asking", run: (ctx) => ctx.client.setMode("ask") },
   { id: "claude.mode-auto", title: "Claude may: edit and run without asking", run: (ctx) => ctx.client.setMode("auto") },
+  { id: "view.find", title: "Find and replace in the cells", keys: "⌘F", run: (ctx) => ctx.openFind() },
   { id: "view.panel", title: "Show or hide the Claude panel", run: (ctx) => ctx.setPanel(!ctx.ui.panel) },
   { id: "view.terminal", title: "Show or hide the terminal", keys: "⌘J", run: (ctx) => ctx.setTerminal(!ctx.ui.terminal) },
   { id: "view.theme", title: "Switch to the next theme", run: () => nextTheme() },

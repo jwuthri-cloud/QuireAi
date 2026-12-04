@@ -13,6 +13,7 @@ import {
   Plus,
   RotateCw,
   Scissors,
+  Search,
   Sparkles,
   Square,
   SquareTerminal,
@@ -114,6 +115,10 @@ export function Toolbar({ state, ui }: { state: NotebookState; ui: UiState }) {
         ))}
       </select>
       <span className="grow" />
+      <button className="icon-btn tool-text" title={hint("view.find")} onClick={() => actions.run("view.find")}>
+        <Search />
+        Find
+      </button>
       <button
         className="icon-btn tool-text"
         aria-pressed={ui.terminal}

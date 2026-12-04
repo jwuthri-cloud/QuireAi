@@ -17,6 +17,7 @@ import { PromptEditor } from "../panel/PromptEditor";
 import { execute } from "../commands/commands";
 import type { EditorHandle } from "../editor/CodeEditor";
 import type { MentionData } from "../editor/mentions";
+import { FindBar, type FindHandle, findHasFocus } from "../find/FindBar";
 import { Resizer, rememberSize, storedSize } from "../lib/Resizer";
 import { Panel } from "../panel/Panel";
 import { NotebookClient } from "../sync/client";
@@ -101,6 +102,7 @@ export function NotebookPage({ path }: { path: string }) {
   const view = useClientView(client);
   const [ui, dispatch] = useReducer(reduceUi, undefined, initialUi);
   const composer = useRef<EditorHandle>(null);
+  const find = useRef<FindHandle>(null);
   // Sizes the user dragged, in px; null = the size the style sheet gives.
   const [panelWidth, setPanelWidth] = useState(() => storedSize(PANEL_WIDTH_KEY));
   const [terminalHeight, setTerminalHeight] = useState(() => storedSize(TERMINAL_HEIGHT_KEY));
@@ -136,7 +138,10 @@ export function NotebookPage({ path }: { path: string }) {
       select: (id) => dispatch({ type: "select", id }),
       edit: (id, at) => dispatch({ type: "edit", id, at: at ?? null }),
       leaveEdit: () => dispatch({ type: "command" }),
-      blurred: (id) => dispatch({ type: "blurred", id }),
+      blurred: (id) => {
+        // The find bar shows a match in the editor of this cell: the cell stays open while the bar has the focus.
+        if (!findHasFocus()) dispatch({ type: "blurred", id });
+      },
       inspect: (turn) => dispatch({ type: "inspect", turn }),
       setPalette: (open) => dispatch({ type: "palette", open }),
       setPromptEditor: (open) => dispatch({ type: "prompt", open }),
@@ -162,6 +167,11 @@ export function NotebookPage({ path }: { path: string }) {
             dispatch({ type: "panel", open: true });
             // The panel may have been hidden: focus once it is laid out again.
             setTimeout(() => composer.current?.focus(), 0);
+          },
+          openFind() {
+            dispatch({ type: "find", open: true });
+            // The bar may not be on the page yet: focus once it is.
+            setTimeout(() => find.current?.focus(), 0);
           },
         });
       },
@@ -237,6 +247,13 @@ export function NotebookPage({ path }: { path: string }) {
           <div className={ui.panel ? "app" : "app no-panel"} style={sizes}>
             <TopBar state={view.state} connection={view.connection} ui={ui} />
             <Toolbar state={view.state} ui={ui} />
+            <FindBar
+              ref={find}
+              state={view.state}
+              drafts={view.drafts}
+              ui={ui}
+              onClose={() => dispatch({ type: "find", open: false })}
+            />
             <main className="sheet">
               <Banners runtime={view.state.runtime} />
               <Notebook state={view.state} drafts={view.drafts} ui={ui} mentions={mentions} />

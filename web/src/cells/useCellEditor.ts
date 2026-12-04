@@ -2,11 +2,12 @@
 
 import { type RefObject, useEffect, useMemo, useRef } from "react";
 import type { EditorHandle, EditorProps, Point } from "../editor/CodeEditor";
+import { cellFind } from "../find/editors";
 import { useUiActions } from "../notebook/ui";
 import type { Cell } from "../protocol/types";
 import { useClient } from "../sync/store";
 
-type Wiring = Pick<EditorProps, "initialText" | "focusOnMount" | "onChange" | "onFocus" | "onBlur" | "keys"> & {
+type Wiring = Pick<EditorProps, "initialText" | "focusOnMount" | "onChange" | "onFocus" | "onBlur" | "keys" | "extensions"> & {
   ref: RefObject<EditorHandle | null>;
 };
 
@@ -48,6 +49,8 @@ export function useCellEditor(cell: Cell, editing: boolean, focusPoint: Point | 
     }),
     [actions],
   );
+  // The find bar reaches the editor of this cell through this, and shows its matches in it.
+  const extensions = useMemo(() => cellFind(id), [id]);
 
   return {
     ref: handle,
@@ -63,5 +66,6 @@ export function useCellEditor(cell: Cell, editing: boolean, focusPoint: Point | 
       actions.blurred(id);
     },
     keys,
+    extensions,
   };
 }

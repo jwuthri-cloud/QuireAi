@@ -43,6 +43,8 @@ export interface EditorProps {
   onBlur?(): void;
   /** Extra keys by CodeMirror key name ("Shift-Enter", "Escape"). Return true when the key is handled. */
   keys?: Readonly<Record<string, () => boolean>>;
+  /** More CodeMirror extensions, read once when the editor mounts. */
+  extensions?: Extension;
 }
 
 const External = Annotation.define<true>();
@@ -94,6 +96,7 @@ export function CodeEditor(props: EditorProps) {
           EditorView.editorAttributes.of({ class: `cm-quire cm-quire--${first.flavor}` }),
           first.placeholder === undefined ? [] : placeholder(first.placeholder),
           ...flavorExtensions(first.flavor, () => latest.current.mentions?.() ?? NO_MENTIONS),
+          first.extensions ?? [],
           // Same precedence as the completion keymap but later in the list: Enter and Escape reach
           // these only when no completion list is open.
           Prec.highest(keymap.of(userKeys)),

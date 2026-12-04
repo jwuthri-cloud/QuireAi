@@ -14,6 +14,8 @@ export interface UiState {
   palette: boolean;
   /** The system prompt editor is open. */
   prompt: boolean;
+  /** The find bar is shown. */
+  find: boolean;
   panel: boolean;
   /** The terminal drawer is shown. Its shell runs on the server whether it is shown or not. */
   terminal: boolean;
@@ -30,6 +32,7 @@ export type UiEvent =
   | { type: "blurred"; id: string }
   | { type: "palette"; open: boolean }
   | { type: "prompt"; open: boolean }
+  | { type: "find"; open: boolean }
   | { type: "panel"; open: boolean }
   | { type: "terminal"; open: boolean }
   | { type: "inspect"; turn: string | null }
@@ -41,6 +44,7 @@ export const INITIAL_UI: UiState = {
   focusPoint: null,
   palette: false,
   prompt: false,
+  find: false,
   panel: true,
   terminal: false,
   inspector: null,
@@ -65,6 +69,8 @@ export function reduceUi(state: UiState, event: UiEvent): UiState {
       return { ...state, palette: event.open };
     case "prompt":
       return { ...state, prompt: event.open };
+    case "find":
+      return { ...state, find: event.open };
     case "panel":
       return { ...state, panel: event.open };
     case "terminal":

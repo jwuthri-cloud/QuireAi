@@ -280,7 +280,7 @@ describe("commands", () => {
       selection: false,
     });
     const produced = [
-      ...["j", "k", "ArrowUp", "ArrowDown", "Enter", "a", "b", "c", "m", "y", "r", "o", "x", "v", "z"].map(
+      ...["j", "k", "ArrowUp", "ArrowDown", "Enter", "a", "b", "c", "m", "y", "r", "o", "x", "v", "z", "f"].map(
         (key) => commandKey(press(key), null).command,
       ),
       ...["d", "i", "0"].map((key) => commandKey(press(key), key).command),
@@ -289,6 +289,7 @@ describe("commands", () => {
       globalKey(press("s", { mod: true })),
       globalKey(press("k", { mod: true })),
       globalKey(press("j", { mod: true })),
+      globalKey(press("f", { mod: true })),
       globalKey(press("p", { mod: true, shift: true })),
     ];
     expect(produced.every((id) => id !== null && ids.has(id))).toBe(true);

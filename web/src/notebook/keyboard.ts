@@ -23,6 +23,7 @@ export function globalKey(input: KeyInput): string | null {
   if (key === "s" && !input.shift) return "notebook.save";
   if (key === "k" && !input.shift) return "claude.focus";
   if (key === "j" && !input.shift) return "view.terminal";
+  if (key === "f" && !input.shift) return "view.find";
   if (key === "p" && input.shift) return "view.palette";
   return null;
 }
@@ -45,6 +46,7 @@ const SINGLE: Record<string, string> = {
   x: "cell.cut",
   v: "cell.paste",
   z: "cell.undo-delete",
+  f: "view.find",
 };
 
 /** Cmd+X, Cmd+C and Cmd+V act on the selected cell, as on a file in a file manager. */

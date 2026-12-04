@@ -74,6 +74,7 @@ ssh -N -L N:127.0.0.1:N host
 | `o` | collapse or expand a question for Claude |
 | `Cmd+K` | ask in the panel |
 | `Cmd+J` | show or hide the terminal |
+| `Cmd+F` / `f` | find and replace in the cells |
 | `Cmd+Shift+P` | all commands |
 | `Shift+Tab` (in panel) | switch permission mode |
 
