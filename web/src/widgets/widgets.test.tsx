@@ -24,6 +24,7 @@ vi.hoisted(() => {
 import { LayoutModel, type WidgetModel } from "@jupyter-widgets/base";
 import { BoxModel, IntSliderModel } from "@jupyter-widgets/controls";
 import { WidgetOutput, viewedModel } from "./WidgetOutput";
+import { AnyModel, AnyView } from "./anywidget/view";
 import { decodeBase64, encodeBase64 } from "./base64";
 import { WidgetLinkContext } from "./context";
 import { SESSION_OVER, WidgetLink, isWidgetNews, withChange } from "./link";
@@ -268,6 +269,21 @@ describe("WidgetManager", () => {
     expect([...new Uint8Array(decodeBase64(sent[0]!.buffers[0]!))]).toEqual([1, 2, 3, 4, 5]);
   });
 
+  it("makes an anywidget's model, which sends the binary values that its frame sets, nested ones too", async () => {
+    const { link, sent } = page();
+    const state = { _model_module: "anywidget", _model_module_version: "~0.11.*", _model_name: "AnyModel", _esm: "", data: null };
+    link.reset([wire("any", state, { buffer_paths: [["data"]], buffers: [encodeBase64(new Uint8Array([7]))] })]);
+    const model = await (await link.manager()).get_model("any");
+    expect(model).toBeInstanceOf(AnyModel);
+    expect([...new Uint8Array((model.get("data") as DataView).buffer)]).toEqual([7]);
+
+    // What a frame sets arrives as it was made there: a typed array, inside an object or not.
+    model.set({ data: new Uint8Array([1, 2]), points: { xs: new Float32Array([0.5]) }, label: "x" });
+    model.save_changes();
+    expect(sent[0]!.data).toEqual({ method: "update", state: { points: {}, label: "x" }, buffer_paths: [["data"], ["points", "xs"]] });
+    expect(sent[0]!.buffers).toEqual([encodeBase64(new Uint8Array([1, 2])), encodeBase64(new Float32Array([0.5]))]);
+  });
+
   it("makes the models anew for a new snapshot, and drops them when the kernel restarts", async () => {
     const { link, manager, slider } = await withSlider();
     const before = link.standing("slider");
@@ -333,6 +349,10 @@ describe("WidgetManager", () => {
     // The HTML widgets get Quire's views, which sanitise what the kernel sends.
     expect(widgetClass("view", "@jupyter-widgets/controls", "HTMLView", "2.0.0").name).toBe("SafeHTMLView");
     expect(widgetClass("view", "@jupyter-widgets/controls", "HTMLMathView", "2.0.0").name).toBe("SafeHTMLMathView");
+    // anywidget sends its version as `~0.11.*`; its own code is drawn by these classes.
+    expect(widgetClass("model", "anywidget", "AnyModel", "~0.11.*")).toBe(AnyModel);
+    expect(widgetClass("view", "anywidget", "AnyView", "~0.9.*")).toBe(AnyView);
+    expect(() => widgetClass("model", "anywidget", "AnyModel", "~1.0.*")).toThrow("Quire includes version 0.11.0, the one of anywidget 0.11.");
     for (const [kind, library, name] of [
       ["model", "@jupyter-widgets/base", "uuid"], // a function of the library, not a widget
       ["model", "@jupyter-widgets/controls", "IntSliderView"], // a view where a model is asked for

@@ -1,27 +1,34 @@
 /**
  * The widget classes Quire can make: those in the page's own bundle, and no others. A widget names the
  * library and the class of its model and of its view. Other front ends fetch a library they do not
- * have from the web; Quire never loads code from a URL, so such a widget gets one line in its place.
+ * have from the web; Quire never loads code from a URL into the page, so such a widget gets one line in
+ * its place. An anywidget brings its own code: that runs in a sandboxed frame, not in the page.
  */
 
 import * as base from "@jupyter-widgets/base";
 import * as controls from "@jupyter-widgets/controls";
+import { ANYWIDGET_MODULE, ANYWIDGET_VERSION, AnyModel, AnyView } from "./anywidget/view";
 import { SafeHTMLMathView, SafeHTMLView } from "./html";
 import { OUTPUT_MODULE, OUTPUT_VERSION, OutputModel, OutputView } from "./output";
 
 interface Library {
   /** The version of the library's widget classes that the bundle holds. */
   version: string;
+  /** The release of the Python package that speaks this version. */
+  release: string;
   classes: Readonly<Record<string, unknown>>;
 }
 
 const LIBRARIES: Readonly<Record<string, Library>> = {
-  "@jupyter-widgets/base": { version: base.JUPYTER_WIDGETS_VERSION, classes: base },
+  "@jupyter-widgets/base": { version: base.JUPYTER_WIDGETS_VERSION, release: "ipywidgets 8", classes: base },
   "@jupyter-widgets/controls": {
     version: controls.JUPYTER_CONTROLS_VERSION,
+    release: "ipywidgets 8",
     classes: { ...controls, HTMLView: SafeHTMLView, HTMLMathView: SafeHTMLMathView },
   },
-  [OUTPUT_MODULE]: { version: OUTPUT_VERSION, classes: { OutputModel, OutputView } },
+  [OUTPUT_MODULE]: { version: OUTPUT_VERSION, release: "ipywidgets 8", classes: { OutputModel, OutputView } },
+  // Its classes draw any widget's own code, in a sandboxed frame (widgets/anywidget/view.ts).
+  [ANYWIDGET_MODULE]: { version: ANYWIDGET_VERSION, release: "anywidget 0.11", classes: { AnyModel, AnyView } },
 };
 
 const KINDS = { model: base.WidgetModel, view: base.WidgetView } as const;
@@ -49,7 +56,7 @@ export function widgetClass<K extends keyof typeof KINDS>(
   // The classes of another major version read other state: drawing them anyway would draw them wrong.
   if (major(version) !== major(bundled.version)) {
     throw new WidgetProblem(
-      `This widget is made for version ${version} of ${library}. Quire includes version ${bundled.version}, the one of ipywidgets 8.`,
+      `This widget is made for version ${version} of ${library}. Quire includes version ${bundled.version}, the one of ${bundled.release}.`,
     );
   }
   if (name === null) throw new WidgetProblem("This widget has nothing to show.");

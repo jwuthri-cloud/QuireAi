@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 
 from quire import protocol as p
-from quire.kernel.widgets import MAX_MESSAGE_BYTES, Values, WidgetStore
+from quire.kernel.widgets import MAX_CODE_BYTES, MAX_MESSAGE_BYTES, Values, WidgetStore
 
 SLIDER = {
     "_model_module": "@jupyter-widgets/controls",
@@ -19,6 +19,19 @@ SLIDER = {
     "value": 3,
     "max": 10,
     "layout": "IPY_MODEL_layout-1",
+}
+# The state an `anywidget.AnyWidget` opens with: anywidget sends `~<major>.<minor>.*` as the version.
+ANYWIDGET = {
+    "_model_module": "anywidget",
+    "_model_module_version": "~0.11.*",
+    "_model_name": "AnyModel",
+    "_view_module": "anywidget",
+    "_view_module_version": "~0.11.*",
+    "_view_name": "AnyView",
+    "_anywidget_id": "__main__.Counter",
+    "_esm": "export default { render({ model, el }) { el.textContent = model.get('count'); } };",
+    "_css": "",
+    "count": 0,
 }
 OUTPUT = {
     "_model_module": "@jupyter-widgets/output",
@@ -164,6 +177,28 @@ def test_a_message_over_the_size_limit_is_dropped_with_a_notice(store, told):
     assert store.models["slider"].state == SLIDER
     assert [sent["t"] for sent in told] == ["error", "widget.open", "error", "error"]
     assert "A widget update is 5.0 MB" in told[2]["message"]
+
+
+def test_an_anywidgets_front_end_code_has_a_limit_of_its_own(store, told):
+    """Plotly's FigureWidget brings plotly.js in `_esm`: over 5 MB. Only the rest of the message counts
+    against the limit of a message; the code has a larger one."""
+    plotly_sized = "x" * (MAX_MESSAGE_BYTES + 1)
+    store.take(comm_open("plot", {**ANYWIDGET, "_esm": plotly_sized, "_css": "button { color: red; }"}))
+    assert store.models["plot"].state["_esm"] == plotly_sized and told[0]["t"] == "widget.open"
+    store.take(update("plot", {"_esm": plotly_sized + "y"}))  # anywidget's hot reload: new code
+    assert store.models["plot"].state["_esm"] == plotly_sized + "y"
+
+    # The rest of an anywidget's message keeps the limit of a message.
+    store.take(update("plot", {"data": plotly_sized}))
+    assert "A widget update is 5.0 MB, over the limit of 5 MB" in told[-1]["message"]
+    # Code over its own limit is refused, and says which limit.
+    store.take(comm_open("huge", {**ANYWIDGET, "_esm": "x" * (MAX_CODE_BYTES + 1)}))
+    assert "huge" not in store.models
+    assert "A widget's front-end code is 20.0 MB, over the limit of 20 MB" in told[-1]["message"]
+    # Another library's model gets no such room, whatever its keys are called.
+    store.take(comm_open("other", {**SLIDER, "_esm": plotly_sized}))
+    assert "other" not in store.models and "A widget is 5.0 MB" in told[-1]["message"]
+    assert [sent["t"] for sent in told] == ["widget.open", "widget.update", "error", "error", "error"]
 
 
 def test_a_message_that_is_not_a_widget_message_is_dropped_with_a_notice(store, told):

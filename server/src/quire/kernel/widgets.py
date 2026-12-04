@@ -27,6 +27,13 @@ WIDGET_TARGET = "jupyter.widget"
 PROTOCOL_MAJOR = "2"  # of the widget messages: ipywidgets 7 speaks 2.0, ipywidgets 8 speaks 2.1
 OUTPUT_MODEL = ("@jupyter-widgets/output", "OutputModel")
 MAX_MESSAGE_BYTES = 5 * 1024 * 1024
+# An anywidget brings its front-end code in its state, as text: `_esm`, `_css`. Plotly's FigureWidget
+# brings all of plotly.js, over 5 MB. That code comes to a page once, when the model opens (and when it
+# is replaced), not with each change of a value: so it has a limit of its own, and the rest of the
+# message keeps the one above.
+ANYWIDGET_MODULE = "anywidget"
+CODE_KEYS = ("_esm", "_css")
+MAX_CODE_BYTES = 20 * 1024 * 1024
 COMM_MESSAGES = ("comm_open", "comm_msg", "comm_close")
 CAPTURED = ("stream", "display_data", "execute_result", "error", "clear_output")
 
@@ -39,9 +46,17 @@ def message_size(data: Any, buffers: list[bytes]) -> int:
     return len(json.dumps(data, separators=(",", ":"))) + sum(len(buffer) for buffer in buffers)
 
 
-def too_large(what: str, size: int) -> str:
-    limit = MAX_MESSAGE_BYTES // (1024 * 1024)
-    return f"{what} is {size / (1024 * 1024):.1f} MB, over the limit of {limit} MB: it was dropped."
+def code_size(data: Any) -> int:
+    """The bytes of an anywidget's front-end code in the data of a comm message, as JSON text."""
+    state = data.get("state") if isinstance(data, dict) else None
+    if not isinstance(state, dict):
+        return 0
+    return sum(len(json.dumps(state[key])) for key in CODE_KEYS if isinstance(state.get(key), str))
+
+
+def too_large(what: str, size: int, limit: int = MAX_MESSAGE_BYTES) -> str:
+    megabytes = limit // (1024 * 1024)
+    return f"{what} is {size / (1024 * 1024):.1f} MB, over the limit of {megabytes} MB: it was dropped."
 
 
 def _encoded(buffers: list[bytes]) -> list[str]:
@@ -93,6 +108,10 @@ class Values:
     @property
     def is_output(self) -> bool:
         return (self.state.get("_model_module"), self.state.get("_model_name")) == OUTPUT_MODEL
+
+    @property
+    def is_anywidget(self) -> bool:
+        return self.state.get("_model_module") == ANYWIDGET_MODULE
 
 
 @dataclass
@@ -201,11 +220,10 @@ class WidgetStore:
                 )
             )
             return
-        size = message_size(content["data"], buffers)
-        if size > MAX_MESSAGE_BYTES:
-            self._tell(p.ErrorMessage(message=too_large("A widget", size)))
+        model = Values.of(content["data"], buffers)
+        if self._refused("A widget", content["data"], buffers, anywidget=model.is_anywidget):
             return
-        self.models[comm_id] = Values.of(content["data"], buffers)
+        self.models[comm_id] = model
         self._follow(comm_id)
         self._tell(p.WidgetOpen(model=self._wire(comm_id)))
 
@@ -215,9 +233,7 @@ class WidgetStore:
         method = data.get("method")
         if method not in ("update", "echo_update", "custom"):
             return  # `request_state` and the like are questions to a kernel, not news from one
-        size = message_size(data, buffers)
-        if size > MAX_MESSAGE_BYTES:
-            self._tell(p.ErrorMessage(message=too_large("A widget update", size)))
+        if self._refused("A widget update", data, buffers, anywidget=self.models[comm_id].is_anywidget):
             return
         if method == "custom":
             self._tell(p.WidgetCustom(comm=comm_id, content=data.get("content"), buffers=_encoded(buffers)))
@@ -234,6 +250,19 @@ class WidgetStore:
             if self.models[comm_id].holds(change):
                 return
         self._set(comm_id, change, echo=None)
+
+    def _refused(self, what: str, data: Any, buffers: list[bytes], *, anywidget: bool) -> bool:
+        """True when a message from the kernel is too large: the pages are told, and it is dropped.
+        An anywidget's front-end code counts against its own limit."""
+        code = code_size(data) if anywidget else 0
+        size = message_size(data, buffers) - code
+        if size > MAX_MESSAGE_BYTES:
+            self._tell(p.ErrorMessage(message=too_large(what, size)))
+        elif code > MAX_CODE_BYTES:
+            self._tell(p.ErrorMessage(message=too_large("A widget's front-end code", code, MAX_CODE_BYTES)))
+        else:
+            return False
+        return True
 
     def _set(self, comm_id: str, change: Values, *, echo: str | None) -> None:
         self.models[comm_id].merge(change)

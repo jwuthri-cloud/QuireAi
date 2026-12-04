@@ -208,6 +208,40 @@ async def test_an_output_widget_takes_the_output_of_its_request_out_of_the_cell(
     await room.close()
 
 
+# What `anywidget.AnyWidget` opens, with front-end code the size of Plotly's (over 5 MB), and what
+# anywidget's `experimental.invoke` gets back from a command: a custom message with a binary value.
+ANYWIDGET = """
+esm = "export default { render() {} };" + "//" + "x" * (6 * 1024 * 1024)
+counter = widget({
+    "_model_module": "anywidget", "_model_module_version": "~0.11.*", "_model_name": "AnyModel",
+    "_view_module": "anywidget", "_view_module_version": "~0.11.*", "_view_name": "AnyView",
+    "_anywidget_id": "__main__.Counter", "_esm": esm, "_css": "", "count": 0,
+})
+counter.on_msg(lambda message: counter.send(
+    {"method": "custom", "content": {"kind": "anywidget-command-response", "response": "pong"}},
+    buffers=[b"\\x00\\x01"],
+))
+counter.comm_id
+"""
+
+
+async def test_an_anywidget_brings_its_front_end_code_over_the_message_limit(tmp_path):
+    room = open_room(tmp_path, make=SLIDER, counter=ANYWIDGET)
+    page = Page(room)
+    await run(room, "make")
+    counter = await run(room, "counter")
+    opened = [message["model"] for message in page.all("widget.open") if message["model"]["id"] == counter]
+    assert len(opened[0]["state"]["_esm"]) > 6 * 1024 * 1024 and page.all("error") == []
+    assert (await Page(room).next("snapshot"))["widgets"][-1]["state"]["_esm"] == opened[0]["state"]["_esm"]
+
+    command = p.WidgetEvent(content={"kind": "anywidget-command", "name": "ping", "msg": None})
+    await room.handle(page.connection, p.WidgetMessage(id="c1", comm=counter, data=command))
+    custom = await page.next("widget.custom")
+    assert custom["content"] == {"kind": "anywidget-command-response", "response": "pong"}
+    assert base64.b64decode(custom["buffers"][0]) == b"\x00\x01"
+    await room.close()
+
+
 async def test_the_models_go_when_the_kernel_dies(tmp_path):
     room = open_room(tmp_path, make=SLIDER)
     page = Page(room)

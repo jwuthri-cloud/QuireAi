@@ -36,7 +36,7 @@ const listeners = new Set<() => void>();
 
 /** The theme on the page. An id this version does not know (a stored one from another version) has no
  * colours in the style sheet, so the page shows Ink: that is what this returns too. */
-function current(): Theme {
+export function currentTheme(): Theme {
   const id = document.documentElement.dataset.theme;
   return THEMES.find((theme) => theme.id === id) ?? INK;
 }
@@ -53,15 +53,16 @@ export function setTheme(id: string): void {
 }
 
 export function nextTheme(): void {
-  const index = THEMES.indexOf(current());
+  const index = THEMES.indexOf(currentTheme());
   setTheme(THEMES[(index + 1) % THEMES.length]!.id);
 }
 
-function subscribe(listener: () => void): () => void {
+/** Calls `listener` after each change of the theme. Returns what stops that. */
+export function onThemeChange(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
 
 export function useTheme(): Theme {
-  return useSyncExternalStore(subscribe, current, () => INK);
+  return useSyncExternalStore(onThemeChange, currentTheme, () => INK);
 }
