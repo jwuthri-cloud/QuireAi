@@ -5,7 +5,7 @@ description = "The Python environment of Quire's example notebooks."
 requires-python = ">=3.13"
 dependencies = [
     "ipykernel>=7.4.0",
-    "ipywidgets>=8.1",
+    "ipywidgets>=8.1,<9",  # Quire bundles @jupyter-widgets/controls 5, the front end of ipywidgets 8
     "matplotlib>=3.10",
     "nbformat>=5.10",
     "numpy>=2.3",

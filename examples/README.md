@@ -17,6 +17,9 @@ saved in the file. All data is made up.
 
 `demo.ipynb` is the older demo notebook.
 
+On GitHub, Plotly figures and widgets do not show: GitHub draws neither. Open the notebooks in Quire to
+see them.
+
 ## Set up
 
 The notebooks need a few packages (pandas, matplotlib, seaborn, plotly, ipywidgets, tqdm), listed in

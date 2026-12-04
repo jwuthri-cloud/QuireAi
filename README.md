@@ -4,7 +4,7 @@
 Claude built in: ask Claude in a cell or in the side panel, and it reads your cells, outputs and live
 kernel variables, then answers, edits or runs code with your permission.
 
-![A Quire notebook: two questions for Claude in cells, one answered from a variable, one that fixed and ran a cell](docs/img/claude-cell.png)
+![A Quire notebook: Claude plotted the data in a cell it added and ran, then explained the plot under a question](docs/img/analysis.png)
 
 - **Jupyter-compatible.** Real Jupyter kernels, plain `.ipynb` files. Open any notebook you already have.
 - **Claude in the notebook.** Questions for Claude are cells; the side panel shares the same chats.
@@ -125,7 +125,7 @@ in Ask or Auto mode it can add, edit and run cells. Each answer shows what Claud
 a **context** box with exactly what was sent (by section, with token counts), and **Reply…** for a
 follow-up. `o` collapses a long one.
 
-![The same notebook: Claude's answer under the question, with its tool calls and the kernel effects of the cells it ran](docs/img/claude-edit.png)
+![Claude fixed cell @7 and ran it, added cell @8: its answer lists each tool call and what the run changed in the kernel](docs/img/claude-edit.png)
 
 Every cell that Claude adds or edits is marked until you **Keep** or **Undo** it, one by one or all the
 turn's edits at once. Undo puts back the cell as it was; if you changed the cell since, Quire reports a
@@ -153,6 +153,8 @@ The mode is in the panel's message box; `Shift+Tab` there switches it.
 
 Typing `@` or `$` offers the cells and variables. Referenced cells and variables are sent in full, cut
 to the context budget.
+
+![A question that names the variable $orders, and one that names cell @7](docs/img/claude-cell.png)
 
 ### Attachments
 
@@ -234,6 +236,8 @@ notebook read from disk, a widget shows one line in its place until you run its 
 widget classes of `@jupyter-widgets/base` and `@jupyter-widgets/controls` exist: a widget of another
 library shows one line that names what is missing. Quire never loads widget code from the web.
 
+![interact with a slider and a dropdown, and a tqdm progress bar](docs/img/widgets.png)
+
 ### Outline and sections
 
 `Cmd+Shift+O`, or the first button of the toolbar, shows the outline on the left: the `#`, `##` and `###`
@@ -262,7 +266,7 @@ notebook. The list follows the kernel: it updates after each run.
 - The server draws the variable with [rich](https://github.com/Textualize/rich), as text in the colours
   of the theme, as wide as the pane.
 
-![The variables drawer under a notebook, showing a DataFrame](docs/img/variables.png)
+![The outline on the left, and the variables drawer under the notebook showing a DataFrame](docs/img/variables.png)
 
 ### Terminal
 
