@@ -105,7 +105,9 @@ export class AnyView extends DOMWidgetView {
     const variables = JUPYTER_VARIABLES.map((name) => [name, here.getPropertyValue(name).trim()] as const)
       .filter(([, value]) => value !== "")
       .map(([name, value]) => `${name}: ${value};`);
-    const css = `${frameBaseStyle(scheme)}\n  body { display: flow-root; }\n  :root { ${variables.join(" ")} }`;
+    const page = getComputedStyle(document.documentElement);
+    const base = frameBaseStyle(scheme, (name) => page.getPropertyValue(name).trim());
+    const css = `${base}\n  body { display: flow-root; }\n  :root { ${variables.join(" ")} }`;
     return { t: "theme", css, scheme };
   }
 

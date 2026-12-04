@@ -9,22 +9,21 @@ import { type Scheme, useTheme } from "./theme";
 
 export const MAX_FRAME_HEIGHT = 1200;
 
-/** The base style of a frame's document: the scheme, and the page's font and text colour. */
-export function frameBaseStyle(scheme: Scheme): string {
-  const css = getComputedStyle(document.documentElement);
-  const token = (name: string) => css.getPropertyValue(name).trim();
+/** The base style of a frame's document: the scheme, and the theme's font and text colour. `token` gives
+ * the value of a design token (`--ink-1`) in the theme. */
+export function frameBaseStyle(scheme: Scheme, token: (name: string) => string): string {
   return `html { color-scheme: ${scheme}; }
   body { margin: 0; font: 13px/1.5 ${token("--font-ui")}; color: ${token("--ink-1")}; background: transparent; }`;
 }
 
-/** The whole document of a frame. `token` gives the value of a design token (`--ink-1`) in the theme. */
+/** The whole document of a frame. */
 export function frameDocument(html: string, scheme: Scheme, token: (name: string) => string): string {
   return `<!doctype html>
 <html>
 <head>
 <meta charset="utf-8">
 <style>
-  ${frameBaseStyle(scheme)}
+  ${frameBaseStyle(scheme, token)}
   table { border-collapse: collapse; font-size: 12.5px; }
   th, td { padding: 5px 14px 5px 0; text-align: right; }
   thead th { border-bottom: 1px solid ${token("--line-2")}; }
