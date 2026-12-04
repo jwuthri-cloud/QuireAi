@@ -11,10 +11,14 @@ A request can name an arm (see kernel_helper): it then runs with that arm's vari
 
 The kernel's widget models (ipywidgets) live in `widgets`: comm messages go there, whatever request
 caused them, and so does the output that an Output widget captures.
+
+Rich output (see kernel_helper) is turned on when the kernel starts, unless the notebook says no.
 """
 
 import ast
 import asyncio
+import importlib.metadata
+import importlib.util
 import json
 from collections.abc import Callable
 from pathlib import Path
@@ -23,13 +27,16 @@ from typing import Any, Literal
 from jupyter_client import AsyncKernelManager
 
 from .interpreter import Interpreter, InterpreterSpecs, require_ipykernel
-from .kernel_helper import ARM_KEY
+from .kernel_helper import ARM_KEY, COLUMNS_KEY
 from .widgets import WidgetStore
 
 KernelState = Literal["starting", "idle", "busy", "dead"]
 IopubHandler = Callable[[str, dict[str, Any]], None]
 
 WIDGET_FLUSH_SECONDS = 0.03  # captured output is batched this long, like the output of a cell
+DEFAULT_COLUMNS = 100  # characters on a line of output, until a page says how many fit
+RICH_START_SECONDS = 30.0  # the first import of rich in a cold environment
+_LENT_PACKAGES = ("rich", "markdown_it", "mdurl")  # pygments, the other one rich needs, comes with IPython
 HELPER_MODULE = "_quire_helper"
 _HELPER_SOURCE = (Path(__file__).parent / "kernel_helper.py").read_text()
 _INSTALL_HELPER = (
@@ -54,11 +61,31 @@ class EvaluationError(Exception):
     """An introspection expression raised inside the kernel."""
 
 
+def _lent_folders() -> dict[str, str]:
+    """Where Quire's own copy of each package that rich output needs is: lent to a kernel without rich."""
+    folders = {}
+    for name in _LENT_PACKAGES:
+        spec = importlib.util.find_spec(name)
+        assert spec is not None and spec.origin is not None, f"{name} is a dependency of Quire"
+        folders[name] = str(Path(spec.origin).parent.parent)
+    return folders
+
+
 class KernelSession:
-    def __init__(self, interpreter: Interpreter, cwd: Path, on_state: Callable[[KernelState], None]) -> None:
+    def __init__(
+        self,
+        interpreter: Interpreter,
+        cwd: Path,
+        on_state: Callable[[KernelState], None],
+        *,
+        rich_output: bool = True,
+    ) -> None:
         self.interpreter = interpreter
         self.cwd = cwd
         self.state: KernelState = "starting"
+        self.columns = DEFAULT_COLUMNS
+        self.rich: str | None = None  # one line for the page: the rich in use, or why output is plain
+        self._rich_output = rich_output
         self._on_state = on_state
         self._km: AsyncKernelManager | None = None
         self._kc: Any = None
@@ -98,7 +125,17 @@ class KernelSession:
         reply = await self.execute(_INSTALL_HELPER, silent=True)
         if reply["status"] != "ok":
             raise RuntimeError(f"could not install the inspection helper: {reply.get('evalue')}")
+        self.rich = await self._start_rich() if self._rich_output else "off for this notebook"
         self._set_state("idle")
+
+    async def _start_rich(self) -> str:
+        call = f"rich_output({_lent_folders()!r}, {self.columns})"
+        answer = await self.helper(call, timeout=RICH_START_SECONDS, on_main=True)
+        if "error" in answer:
+            return f"off: {answer['error']}"
+        if answer["origin"] == "quire":
+            return f"rich {importlib.metadata.version('rich')}, Quire's copy (the environment has none)"
+        return f"rich {answer['version']}, from the notebook's environment"
 
     async def _disconnect(self) -> None:
         for task in self._tasks:
@@ -279,8 +316,10 @@ class KernelSession:
             elif on_iopub is not None:
                 on_iopub(msg_type, message)
 
-        metadata = None if arm is None else {ARM_KEY: arm}
-        msg_id = self._send(self._kc.shell_channel, "execute_request", content, subshell, metadata)
+        metadata: dict[str, Any] = {} if silent else {COLUMNS_KEY: self.columns}
+        if arm is not None:
+            metadata[ARM_KEY] = arm
+        msg_id = self._send(self._kc.shell_channel, "execute_request", content, subshell, metadata or None)
         self._handlers[msg_id] = route
         counts = subshell is None and not silent
         if counts:

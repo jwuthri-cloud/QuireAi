@@ -1,8 +1,9 @@
 /** The notebook column: cells, the seams between them, and the keyboard hints. */
 
-import { Fragment, type ReactNode, useContext, useMemo } from "react";
+import { Fragment, type ReactNode, useContext, useEffect, useMemo, useRef } from "react";
 import { type CellMark, CellView } from "../cells/CellView";
 import type { MentionData } from "../editor/mentions";
+import { PROBE, useFittingColumns } from "../lib/columns";
 import { type Folds, folds } from "../outline/sections";
 import type { CellKind, CheckpointCell, Runtime, Turn } from "../protocol/types";
 import { type NotebookState, turnsByCell } from "../sync/reducer";
@@ -165,6 +166,30 @@ function layout(
   });
 }
 
+/** A hidden cell with one line of output: it tells the client how many characters fit on a line of
+ * output, so the kernel lays its text out (a traceback's box, a log line) to this page. */
+function OutputRuler() {
+  const client = useClient();
+  const box = useRef<HTMLDivElement>(null);
+  const probe = useRef<HTMLSpanElement>(null);
+  const columns = useFittingColumns(box, probe);
+  useEffect(() => {
+    client.outputColumns = columns;
+  }, [client, columns]);
+  return (
+    <div className="cell out-ruler" aria-hidden="true">
+      <div />
+      <div className="cell-body">
+        <div className="out" ref={box}>
+          <pre className="out-stream">
+            <span ref={probe}>{PROBE}</span>
+          </pre>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function Notebook({ state, drafts, ui, mentions }: NotebookProps) {
   const turns = useMemo(() => turnsByCell(state.turns), [state.turns]);
   const proposals = useMemo(() => openProposals(state.turns), [state.turns]);
@@ -172,6 +197,7 @@ export function Notebook({ state, drafts, ui, mentions }: NotebookProps) {
   const { sections, under } = useMemo(() => folds(state.cells), [state.cells]);
   return (
     <div className={state.cells.length === 0 ? "nb is-empty" : "nb"}>
+      <OutputRuler />
       {state.cells.length === 0 && <p className="nb-empty">This notebook is empty. Add the first cell.</p>}
       <Seam index={0} />
       {layout(state, ui, places, under, state.cells.map((cell, index) => {

@@ -45,7 +45,7 @@ def describe_output(output: dict[str, Any]) -> str:
     if "<table" in text_of(data.get("text/html", "")):
         return "table"
     if "text/plain" in data:
-        return "result " + first_line(text_of(data["text/plain"]), 60)
+        return "result " + first_line(plain(data["text/plain"]), 60)
     return ", ".join(data) or "empty output"
 
 
@@ -91,7 +91,7 @@ def output_text(output: dict[str, Any], *, svg_source: bool = False) -> str:
     data = output.get("data", {})
     parts = []
     if "text/plain" in data:
-        parts.append(text_of(data["text/plain"]))
+        parts.append(plain(data["text/plain"]))  # with rich output on, a result has colour codes
     elif "text/markdown" in data:
         parts.append(text_of(data["text/markdown"]))
     images = [mime for mime in (*IMAGE_TYPES, SVG) if mime in data]

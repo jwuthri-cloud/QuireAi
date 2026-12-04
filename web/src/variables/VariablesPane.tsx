@@ -2,8 +2,9 @@
  * as the server drew it with rich: text with colour codes, as wide as the pane has characters. */
 
 import { ArrowDownWideNarrow, ArrowUpNarrowWide, ChevronLeft, ChevronRight, type LucideIcon, X } from "lucide-react";
-import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import "../styles/variables.css";
+import { PROBE, useFittingColumns } from "../lib/columns";
 import { Ansi } from "../outputs/AnsiText";
 import type { VarsView } from "../protocol/types";
 import type { NotebookState } from "../sync/reducer";
@@ -15,49 +16,12 @@ import {
   askOf,
   columnsLabel,
   emptyLine,
-  fitColumns,
   pageLabel,
   reversed,
   sortedBy,
   stepped,
   variablesKey,
 } from "./view";
-
-const PROBE = "0".repeat(20); // measured to learn how wide one character is
-const RESIZE_PAUSE_MS = 150;
-
-/** How many monospace characters fit the box of the drawing. Follows the size of the box. */
-function useFittingColumns(box: RefObject<HTMLElement | null>, probe: RefObject<HTMLElement | null>): number | null {
-  const [columns, setColumns] = useState<number | null>(null);
-  useEffect(() => {
-    const host = box.current;
-    const ruler = probe.current;
-    if (host === null || ruler === null) return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let gone = false;
-    const measure = () => {
-      if (gone) return;
-      const style = getComputedStyle(host);
-      const inner = host.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight);
-      const fit = fitColumns(inner, ruler.getBoundingClientRect().width / PROBE.length);
-      if (fit !== null) setColumns(fit);
-    };
-    measure();
-    // Dragging an edge resizes the box many times: measure when it rests, and ask the server once.
-    const observer = new ResizeObserver(() => {
-      clearTimeout(timer);
-      timer = setTimeout(measure, RESIZE_PAUSE_MS);
-    });
-    observer.observe(host);
-    void document.fonts.ready.then(measure); // the width of a character depends on the font
-    return () => {
-      gone = true;
-      clearTimeout(timer);
-      observer.disconnect();
-    };
-  }, [box, probe]);
-  return columns;
-}
 
 /** Counts the runs that ended while the pane is open: each one may have changed the variable on show. */
 function useRunsEnded(busy: boolean): number {

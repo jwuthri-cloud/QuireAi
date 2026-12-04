@@ -1,5 +1,8 @@
 import json
+import subprocess
+import sys
 import types
+from importlib.util import find_spec
 from pathlib import Path
 
 from quire.kernel import kernel_helper as helper
@@ -103,3 +106,33 @@ def test_helper_source_is_self_contained():
     module = types.ModuleType("probe")
     exec(compile(Path(helper.__file__).read_text(), "probe", "exec"), module.__dict__)
     assert json.loads(module.variables({"a": 1}))["variables"][0]["name"] == "a"
+
+
+def test_the_lent_finder_knows_only_its_own_names(tmp_path):
+    (tmp_path / "lentpkg").mkdir()
+    (tmp_path / "lentpkg" / "__init__.py").write_text("value = 7\n")
+    finder = helper._Lent({"lentpkg": str(tmp_path)})
+    spec = finder.find_spec("lentpkg")
+    assert spec is not None and spec.origin == str(tmp_path / "lentpkg" / "__init__.py")
+    assert finder.find_spec("json") is None  # not a lent name, although Python has it
+    assert finder.find_spec("lentpkg.sub", [str(tmp_path / "lentpkg")]) is None  # found through the package
+
+
+def test_a_python_without_rich_imports_the_lent_copy():
+    """`-S` leaves this environment's packages out: the interpreter is then one that has no rich."""
+    folders = {
+        name: str(Path(find_spec(name).origin).parent.parent)
+        for name in ("rich", "markdown_it", "mdurl", "pygments")  # a kernel has pygments; `-S` has not
+    }
+    program = (
+        "import sys\n"
+        f"exec(open({helper.__file__!r}).read())\n"
+        "try:\n    import rich\n    raise SystemExit('rich is importable without lending')\n"
+        "except ModuleNotFoundError:\n    pass\n"
+        f"sys.meta_path.append(_Lent({folders!r}))\n"
+        "import rich.traceback, rich.logging, rich.pretty, rich.highlighter\n"
+        "try:\n    import starlette\n    raise SystemExit('a package that is not lent became importable')\n"
+        "except ModuleNotFoundError:\n    print('ok')\n"
+    )
+    done = subprocess.run([sys.executable, "-S", "-c", program], capture_output=True, text=True, timeout=60)
+    assert done.stdout.strip() == "ok", done.stdout + done.stderr

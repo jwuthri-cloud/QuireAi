@@ -18,7 +18,7 @@ export function makeCell(id: string, extra: Partial<Cell> = {}): Cell {
 }
 
 export const RUNTIME: Runtime = {
-  kernel: { state: "off", python: null, label: null, source: null, error: null },
+  kernel: { state: "off", python: null, label: null, source: null, error: null, rich: null },
   variables: [],
   running: null,
   queued: [],

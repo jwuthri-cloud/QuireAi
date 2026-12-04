@@ -5,10 +5,6 @@ import type { KernelInfo, Variable, VarsView, VarsViewRequest } from "../protoco
 /** What the pane asks the server to draw: one variable, and which part of it. */
 export type Ask = Omit<VarsViewRequest, "t" | "id" | "width">;
 
-/** The limits of `width` in the protocol. */
-const MIN_WIDTH = 20;
-const MAX_WIDTH = 400;
-
 /** A variable from its start: the first page and the first columns, in its own order. */
 export function askFor(name: string): Ask {
   return { name, page: 0, offset: 0, sort: null, descending: false };
@@ -45,12 +41,6 @@ export function sortedBy(view: VarsView, column: string | null): Ask {
 
 export function reversed(view: VarsView): Ask {
   return { ...askOf(view), page: 0, descending: !view.descending };
-}
-
-/** How many monospace characters fit a box. Null: the box or the character has no size yet. */
-export function fitColumns(boxWidth: number, characterWidth: number): number | null {
-  if (!(boxWidth > 0) || !(characterWidth > 0)) return null;
-  return Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, Math.floor(boxWidth / characterWidth)));
 }
 
 /** Changes when the kernel's variables change in a way the list shows: the drawing is then asked again. */

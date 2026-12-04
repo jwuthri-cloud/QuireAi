@@ -14,6 +14,7 @@ import { ClientProvider } from "../sync/store";
 import { makeCell, makeSnapshot, makeTurn } from "../sync/testing";
 import { Notebook } from "./Notebook";
 import { Toolbar } from "./Toolbar";
+import { kernelTitle } from "./TopBar";
 import { commandKey, globalKey } from "./keyboard";
 import { INITIAL_UI, type UiActions, UiActionsContext, type UiState } from "./ui";
 
@@ -306,5 +307,17 @@ describe("commands", () => {
     ];
     expect(produced.every((id) => id !== null && ids.has(id))).toBe(true);
     expect(ids.size).toBe(COMMANDS.length);
+  });
+});
+
+describe("the kernel pill", () => {
+  const kernel = makeSnapshot([]).runtime.kernel;
+
+  it("says on hover which interpreter runs the code and which rich draws the output", () => {
+    expect(kernelTitle(kernel)).toBe("The kernel starts when you run a cell");
+    const python = "/work/.venv/bin/python";
+    expect(kernelTitle({ ...kernel, python })).toBe(python);
+    const rich = "rich 15.0.0, from the notebook's environment";
+    expect(kernelTitle({ ...kernel, python, rich })).toBe(`${python}\nOutput: ${rich}`);
   });
 });

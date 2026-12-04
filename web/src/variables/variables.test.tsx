@@ -12,7 +12,8 @@ import { NotebookClient, type SocketLike } from "../sync/client";
 import { type NotebookState, reduce } from "../sync/reducer";
 import { ClientProvider } from "../sync/store";
 import { RUNTIME, makeSnapshot } from "../sync/testing";
-import { askFor, askOf, columnsLabel, emptyLine, fitColumns, pageLabel, reversed, sortedBy, stepped, variablesKey } from "./view";
+import { fitColumns } from "../lib/columns";
+import { askFor, askOf, columnsLabel, emptyLine, pageLabel, reversed, sortedBy, stepped, variablesKey } from "./view";
 
 function drawing(extra: Partial<VarsView> = {}): VarsView {
   return {

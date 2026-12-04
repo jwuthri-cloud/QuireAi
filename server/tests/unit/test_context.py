@@ -1,5 +1,5 @@
 from quire.context.graph import RunGraph, names_bound, names_used
-from quire.context.inventory import SVG_TOKENS, output_text
+from quire.context.inventory import SVG_TOKENS, describe_output, output_text
 from quire.context.ledger import Ledger
 from quire.context.packet import BUDGET, PacketInput, build, mentions
 from quire.context.tokens import clip, estimate
@@ -234,3 +234,10 @@ def test_a_long_svg_source_is_cut():
     text = output_text(output, svg_source=True)
     assert estimate(text) < SVG_TOKENS + 100
     assert "display it as PNG as well" in text and text.endswith("</svg>")
+
+
+def test_claude_reads_a_coloured_result_without_its_colour_codes():
+    coloured = "\x1b[1m[\x1b[0m\x1b[1;36m1\x1b[0m, \x1b[1;36m2\x1b[0m\x1b[1m]\x1b[0m"
+    result = {"output_type": "execute_result", "data": {"text/plain": coloured}, "metadata": {}}
+    assert output_text(result) == "[1, 2]"
+    assert describe_output(result) == "result [1, 2]"

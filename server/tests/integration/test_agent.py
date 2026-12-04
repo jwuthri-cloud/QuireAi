@@ -14,7 +14,7 @@ from quire.doc.model import Cell, Notebook
 from quire.doc.ops import CellMeta, CellSource
 from quire.hub import Connection, Hub
 
-from .fakes import FakeClaude, drain
+from .fakes import PLAIN_OUTPUT, FakeClaude, drain
 
 pytestmark = pytest.mark.kernel
 
@@ -25,7 +25,7 @@ def open_room(tmp_path, scripts, *, cli_path="/fake/claude"):
         Cell(id="ask", kind="agent", source="sort the rows and show them"),
     ]
     if not (tmp_path / "nb.ipynb").exists():
-        ipynb.write(tmp_path / "nb.ipynb", Notebook(cells=cells), None)
+        ipynb.write(tmp_path / "nb.ipynb", Notebook(cells=cells, metadata=PLAIN_OUTPUT), None)
     claude = FakeClaude(scripts)
 
     def make_agent(room):

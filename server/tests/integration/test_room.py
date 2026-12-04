@@ -11,14 +11,14 @@ from quire.doc.model import Cell, Notebook
 from quire.doc.ops import CellInsert, CellSource
 from quire.hub import Connection, Hub, NotebookPathError
 
-from .fakes import QuietAgent, drain
+from .fakes import PLAIN_OUTPUT, QuietAgent, drain
 
 pytestmark = pytest.mark.kernel
 
 
 def make_hub(tmp_path, *sources: str) -> Hub:
     cells = [Cell(id=f"c{i}", kind="code", source=source) for i, source in enumerate(sources)]
-    ipynb.write(tmp_path / "nb.ipynb", Notebook(cells=cells), None)
+    ipynb.write(tmp_path / "nb.ipynb", Notebook(cells=cells, metadata=PLAIN_OUTPUT), None)
     return Hub(tmp_path, lambda room: QuietAgent())
 
 

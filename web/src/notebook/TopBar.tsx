@@ -16,6 +16,12 @@ function savedText(state: NotebookState, connection: Connection): string {
   return state.runtime.dirty ? "edited" : "saved";
 }
 
+/** What the kernel pill says on hover: the interpreter, and the rich that draws the output. */
+export function kernelTitle(kernel: KernelInfo): string {
+  if (kernel.python === null) return "The kernel starts when you run a cell";
+  return kernel.rich === null ? kernel.python : `${kernel.python}\nOutput: ${kernel.rich}`;
+}
+
 /** The kernel's state. Stop and restart are in the toolbar below. */
 function KernelPill({ kernel }: { kernel: KernelInfo }) {
   const client = useClient();
@@ -23,7 +29,7 @@ function KernelPill({ kernel }: { kernel: KernelInfo }) {
   return (
     <button
       className="pill"
-      title={kernel.python ?? "The kernel starts when you run a cell"}
+      title={kernelTitle(kernel)}
       aria-label={stopped ? "Start the kernel" : `Kernel ${kernel.state}`}
       onClick={stopped ? () => client.kernel("start") : undefined}
     >

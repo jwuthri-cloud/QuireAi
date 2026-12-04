@@ -95,6 +95,9 @@ export class NotebookClient {
   /** The cells deleted in this tab, oldest first, with where each one was: `undoDelete` puts the last back. */
   private deleted: { cell: Cell; index: number }[] = [];
   private counter = 0;
+  /** The characters that fit on a line of output in this page. It goes with every run: the kernel lays
+   * its text out to it. Null: not measured yet. */
+  outputColumns: number | null = null;
   /** Requests to draw a variable sent so far: each gets the next number. */
   private views = 0;
   private view: ClientView = { connection: "connecting", failures: 0, state: null, drafts: {}, notices: [] };
@@ -446,7 +449,7 @@ export class NotebookClient {
 
   async run(cellIds: string[]): Promise<void> {
     await Promise.all(cellIds.map((id) => this.flushed(id)));
-    this.act({ t: "exec", cells: cellIds });
+    this.act({ t: "exec", cells: cellIds, ...(this.outputColumns !== null && { columns: this.outputColumns }) });
   }
 
   /** Starts a turn from an agent cell: the prompt is the cell's source. */

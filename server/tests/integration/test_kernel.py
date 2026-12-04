@@ -20,7 +20,10 @@ pytestmark = [pytest.mark.kernel, pytest.mark.asyncio(loop_scope="module")]
 async def session(tmp_path_factory):
     states = []
     kernel = KernelSession(
-        Interpreter(sys.executable, "builtin"), tmp_path_factory.mktemp("cwd"), states.append
+        Interpreter(sys.executable, "builtin"),
+        tmp_path_factory.mktemp("cwd"),
+        states.append,
+        rich_output=False,  # these tests compare the kernel's text character by character
     )
     await kernel.start()
     kernel.states = states

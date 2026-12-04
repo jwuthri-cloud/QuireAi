@@ -12,7 +12,7 @@ from quire.doc import arms, ipynb
 from quire.doc.model import Cell, Notebook
 from quire.hub import Connection, Hub
 
-from .fakes import FakeClaude, drain
+from .fakes import PLAIN_OUTPUT, FakeClaude, drain
 
 pytestmark = pytest.mark.kernel
 
@@ -54,7 +54,7 @@ def open_room(tmp_path, scripts, arm_scripts):
         Cell(id="ask", kind="agent", source="try 3 ways to double the rows"),
         Cell(id="tail", kind="code", source="len(rows)"),
     ]
-    ipynb.write(tmp_path / "nb.ipynb", Notebook(cells=cells), None)
+    ipynb.write(tmp_path / "nb.ipynb", Notebook(cells=cells, metadata=PLAIN_OUTPUT), None)
     claude = FakeClaude(scripts, arm_scripts)
     hub = Hub(
         tmp_path,

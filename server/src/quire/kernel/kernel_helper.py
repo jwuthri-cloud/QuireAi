@@ -1,7 +1,8 @@
 """Variable inspection and arm variables, running INSIDE the user's kernel.
 
 This file is sent to the kernel as source text, so it must stay self-contained: the standard library
-and IPython (always present in an ipykernel kernel), no imports from Quire.
+and IPython (always present in an ipykernel kernel), no imports from Quire. Rich output (near the end of
+the file) is the one part that needs a package, `rich`, and it imports it only when it is turned on.
 
 Inspection must be safe on any object: it never calls `repr()` or `len()` on types it does not know (a
 lazy frame or a remote handle could run a query), and it never raises. Its functions return a JSON string.
@@ -10,14 +11,19 @@ Arms (see the end of the file): several sets of variables in the one kernel name
 """
 
 import ast as _ast
+import builtins as _builtins
+import dataclasses as _dataclasses
 import inspect as _inspect
+import io as _io
 import itertools as _itertools
 import json as _json
+import os as _os
 import re as _re
 import reprlib as _reprlib
+import sys as _sys
 import types as _types
 
-_SKIP_NAMES = {"In", "Out", "exit", "quit", "get_ipython", "open"}
+_SKIP_NAMES = {"In", "Out", "exit", "quit", "get_ipython", "open", "print"}
 _ARRAY_MODULES = (
     "numpy",
     "pandas",
@@ -502,7 +508,7 @@ def scratch(code):
 # for every arm, and objects are shared (an arm that changes one in place changes it for the notebook).
 
 ARM_KEY = "quire_arm"  # in the metadata of an execute request: the arm whose variables it runs with
-_KEPT = _re.compile(r"__\w+__|_+|_i+|_i?\d+|_ih|_oh|_dh|In|Out|get_ipython|exit|quit|open")
+_KEPT = _re.compile(r"__\w+__|_+|_i+|_i?\d+|_ih|_oh|_dh|In|Out|get_ipython|exit|quit|open|print")
 
 _arms = {}  # arm key -> its variables, while they are not in the kernel namespace
 _bases = {}  # arm key -> the notebook's variables when the arm started
@@ -538,7 +544,10 @@ def _before_cell(*_):
     global _loaded, _parked
     if _parked is not None:  # the last restore did not finish
         _restore()
-    arm = _shell().get_parent().get("metadata", {}).get(ARM_KEY)
+    metadata = _shell().get_parent().get("metadata", {})
+    if _rich is not None and isinstance(metadata.get(COLUMNS_KEY), int):
+        _rich.resize(metadata[COLUMNS_KEY])
+    arm = metadata.get(ARM_KEY)
     if arm is None:
         return
     _parked = _own(_shell().user_ns)  # from here on `_restore` can undo whatever follows
@@ -593,3 +602,268 @@ def drop(arms):
         _arms.pop(arm, None)
         _bases.pop(arm, None)
     return _json.dumps(sorted(_arms))
+
+
+# ---------------------------------------------------------------- rich output
+#
+# The result of a cell, the notebook's own `print`, logging and tracebacks are drawn by the `rich` package.
+# The text carries ANSI colour codes in the 16 standard colours: the page draws them in the theme's
+# colours, and a saved notebook reads the same in any Jupyter front end. The messages keep their kinds:
+# a result is still an `execute_result`, an error still an `error` with its name and value.
+#
+# `rich` comes from the notebook's environment. When that has none, Quire lends its own copy (`_Lent`).
+
+COLUMNS_KEY = "quire_columns"  # in the metadata of an execute request: the characters that fit on a line
+_PLAIN_ABOVE = 20_000  # a result with more characters than this stays as IPython wrote it
+_TALL = 30  # lines above which rich's layout is used only if Python's text is not much shorter
+_LAID_OUT = (dict, list, tuple, set, frozenset)  # exactly these types: a subclass may have its own repr
+_CONTROL = _re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")  # not tab or newline; rich would drop or split these
+
+_rich = None  # the consoles, once rich output is on
+_warned = False
+
+
+class _Lent:
+    """Finds `rich` and the packages it needs in the folders of Quire's own copies.
+
+    It is the last finder, so a package of the notebook's environment always wins, and it knows only
+    these names: nothing else of Quire's environment becomes importable in the kernel.
+    """
+
+    def __init__(self, folders):
+        self.folders = folders  # top-level package name -> the folder that holds the package
+
+    def find_spec(self, name, path=None, target=None):
+        if path is not None or name not in self.folders:
+            return None  # a submodule is found through its package
+        from importlib.machinery import PathFinder
+
+        return PathFinder.find_spec(name, [self.folders[name]])
+
+
+def _console(**options):
+    from rich.console import Console
+
+    # A terminal, not a notebook: rich then writes ANSI text to the stream. As a notebook it would send
+    # HTML with colours of its own, which no theme can change.
+    return Console(
+        force_terminal=True,
+        force_jupyter=False,
+        force_interactive=False,
+        color_system="standard",
+        markup=False,  # "[INFO] ready" is text, not a style tag
+        emoji=False,
+        legacy_windows=False,
+        **options,
+    )
+
+
+class _Consoles:
+    def __init__(self, columns):
+        self.columns = columns
+        self.out = _console(width=columns)
+        self.err = _console(width=columns, stderr=True)
+
+    def resize(self, columns):
+        self.columns = self.out.width = self.err.width = columns
+
+
+def _plain_instead(error):
+    """Rich could not draw something: the text is shown as it was, and the first time a line says so."""
+    global _warned
+    if not _warned:
+        _warned = True
+        note = f"Quire: rich could not draw this output ({type(error).__name__}: {error}). It is plain text."
+        _builtins.print(note, file=_sys.stderr)
+
+
+def _laid_out(value, plain):
+    """A container as rich lays it out: one item on a line where the whole does not fit the page.
+
+    None when that is much taller than the text Python writes (`plain`): rich gives every number of a long
+    list a line of its own.
+    """
+    from rich.pretty import Pretty
+
+    console = _rich.out
+    with console.capture() as capture:
+        console.print(Pretty(value))
+    text = capture.get().rstrip("\n")
+    lines = text.count("\n") + 1
+    return None if lines > _TALL and lines > 3 * (plain.count("\n") + 1) else text
+
+
+def _result_text(value, plain):
+    """The text of a cell's result: laid out and coloured by rich."""
+    if len(plain) > _PLAIN_ABOVE:
+        return plain
+    from rich.highlighter import ReprHighlighter
+    from rich.text import Text
+
+    by_rich = type(value) in _LAID_OUT or (_dataclasses.is_dataclass(value) and not isinstance(value, type))
+    if by_rich or hasattr(type(value), "__rich_repr__"):
+        text = _laid_out(value, plain)
+        if text is not None:
+            return text
+    console = _rich.out
+    with console.capture() as capture:  # IPython's own text (it knows `_repr_pretty_`), with colours only
+        console.print(ReprHighlighter()(Text(plain)), soft_wrap=True)
+    return capture.get().rstrip("\n")
+
+
+def _draw_results(shell):
+    hook = shell.displayhook
+    plain_format = hook.compute_format_data
+
+    def compute_format_data(result):
+        data, metadata = plain_format(result)
+        text = data.get("text/plain")
+        if isinstance(text, str):
+            try:
+                data["text/plain"] = _result_text(result, text)
+            except Exception as error:  # a formatter must never cost the user their result
+                _plain_instead(error)
+        return data, metadata
+
+    hook.compute_format_data = compute_format_data
+
+
+def _printed(value):
+    """What rich prints for one argument of `print`. None: its text has control characters."""
+    kind = type(value)
+    if hasattr(kind, "__rich_console__") or hasattr(kind, "__rich__"):
+        return value
+    text = value if isinstance(value, str) else str(value)
+    return None if _CONTROL.search(text) else text
+
+
+def _print(*objects, sep=" ", end="\n", file=None, flush=False):
+    """`print` for the notebook's own code: the same text, with colours on numbers, strings and paths, and
+    a container that is printed alone laid out to the width of the page. A call that names a file, or
+    whose text has control characters (a `\\r` progress line, colour codes), goes to Python's `print`
+    untouched. Imported modules keep Python's `print`."""
+    plain = file is not None or _CONTROL.search(sep) is not None or _CONTROL.search(end) is not None
+    try:
+        if not plain and len(objects) == 1 and type(objects[0]) in _LAID_OUT:
+            # Alone, a container is laid out. Beside other arguments it is text, on the line where Python
+            # puts it: rich gives what it lays out lines of its own.
+            text = _laid_out(objects[0], str(objects[0]))
+            if text is not None:
+                return _builtins.print(text, end=end, flush=flush)
+        parts = None if plain else [_printed(value) for value in objects]
+        if parts is not None and all(part is not None for part in parts):
+            _rich.out.print(*parts, sep=sep, end=end, soft_wrap=True)
+            if flush:
+                _sys.stdout.flush()
+            return None
+    except Exception as error:
+        _plain_instead(error)
+    return _builtins.print(*objects, sep=sep, end=end, file=file, flush=flush)
+
+
+def _cell_label(filename):
+    """ "In[3]" for the code of the cell that ran third. None: a real file."""
+    number = getattr(_shell().compile, "_filename_map", {}).get(filename)
+    return None if number is None else f"In[{number}]"
+
+
+def _draw_logging():
+    import logging
+
+    from rich.logging import RichHandler
+
+    class Handler(RichHandler):
+        def render(self, *, record, traceback, message_renderable):
+            label = _cell_label(record.pathname)
+            if label is not None:  # the file name of a cell is a random number: name the cell
+                record = logging.makeLogRecord(record.__dict__)  # a copy: other handlers keep the path
+                record.pathname = label
+            return super().render(record=record, traceback=traceback, message_renderable=message_renderable)
+
+    def handler(level):
+        return Handler(
+            level=level,
+            console=_rich.err,
+            markup=False,
+            rich_tracebacks=True,
+            enable_link_path=False,
+            log_time_format="[%X]",
+        )
+
+    plain_config = logging.basicConfig
+
+    def basicConfig(**kwargs):
+        # Only a call that leaves the place and the format open gets rich: the rest is the user's choice.
+        if not kwargs.keys() & {"handlers", "stream", "filename", "format", "datefmt", "style"}:
+            kwargs.update(handlers=[handler(logging.NOTSET)], format="%(message)s")
+        plain_config(**kwargs)
+
+    basicConfig.__doc__ = plain_config.__doc__
+    logging.basicConfig = basicConfig
+    logging.lastResort = handler(logging.WARNING)  # warnings of a program that set up no logging
+
+
+def _traceback_lines(etype, evalue):
+    import ipykernel
+    import IPython
+    from rich.traceback import Traceback
+
+    shell_folders = tuple(_os.path.dirname(module.__file__) for module in (IPython, ipykernel))
+    tb = evalue.__traceback__
+    while tb is not None and tb.tb_frame.f_code.co_filename.startswith(shell_folders):
+        tb = tb.tb_next  # the frames of the shell that ran the cell say nothing about the cell
+    text = _io.StringIO()
+    console = _console(file=text, width=max(_rich.columns - 4, 40))  # the page puts an error in a padded box
+    console.print(Traceback.from_exception(etype, evalue, tb, width=console.width, word_wrap=True))
+    return text.getvalue().rstrip("\n").split("\n")
+
+
+def _draw_tracebacks(shell):
+    plain_show = shell._showtraceback
+
+    def _showtraceback(etype, evalue, stb):
+        if isinstance(evalue, BaseException):
+            try:
+                stb = _traceback_lines(etype, evalue)
+            except Exception as error:
+                _plain_instead(error)
+        plain_show(etype, evalue, stb)  # still an `error` message, with the name and the value
+
+    shell._showtraceback = _showtraceback
+
+
+def rich_output(lend, columns):
+    """Turns rich output on, once per kernel. `lend` maps a package name to the folder of Quire's copy.
+
+    Returns JSON: where `rich` came from ("environment" with its version, or "quire"), or the error that
+    keeps the kernel on plain output.
+    """
+    global _rich
+    import importlib.util
+
+    answer = {"origin": "environment"}
+    if importlib.util.find_spec("rich") is None:
+        _sys.meta_path.append(_Lent(lend))
+        answer = {"origin": "quire"}
+    try:
+        # Everything rich output needs is imported here, so a copy that cannot run in this Python fails
+        # now, with a reason, and not in the middle of the user's work.
+        import rich.highlighter
+        import rich.logging
+        import rich.pretty
+        import rich.traceback  # noqa: F401
+
+        consoles = _Consoles(columns)
+    except Exception as error:
+        return _json.dumps({"error": f"{type(error).__name__}: {error}"})
+    if answer["origin"] == "environment":
+        from importlib.metadata import version
+
+        answer["version"] = version("rich")
+    _rich = consoles
+    shell = _shell()
+    _draw_results(shell)
+    _draw_logging()
+    _draw_tracebacks(shell)
+    shell.user_ns["print"] = _print
+    return _json.dumps(answer)

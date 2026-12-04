@@ -24,6 +24,7 @@ class KernelInfo(BaseModel):
     label: str | None = None  # short name shown in the top bar: ".venv", "built-in"
     source: Literal["chosen", "venv", "builtin"] | None = None
     error: str | None = None  # why the kernel cannot start, with the fix
+    rich: str | None = None  # the rich that draws results, prints, logs and tracebacks, or why it is off
 
 
 class Variable(BaseModel):
@@ -224,6 +225,8 @@ class LeaseMessage(BaseModel):
 class ExecMessage(BaseModel):
     t: Literal["exec"] = "exec"
     cells: list[str]
+    # The monospace characters that fit on a line of output in this page: rich lays its text out to it.
+    columns: int | None = Field(default=None, ge=20, le=400)
 
 
 class KernelMessage(BaseModel):

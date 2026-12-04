@@ -16,7 +16,7 @@ from quire.doc import ipynb
 from quire.doc.model import Cell, Notebook
 from quire.hub import Connection, Hub, Room
 
-from .fakes import QuietAgent
+from .fakes import PLAIN_OUTPUT, QuietAgent
 
 pytestmark = pytest.mark.kernel
 
@@ -93,7 +93,7 @@ class Page:
 
 def open_room(tmp_path, **sources: str) -> Room:
     cells = [Cell(id=cell_id, kind="code", source=source) for cell_id, source in sources.items()]
-    ipynb.write(tmp_path / "nb.ipynb", Notebook(cells=cells), None)
+    ipynb.write(tmp_path / "nb.ipynb", Notebook(cells=cells, metadata=PLAIN_OUTPUT), None)
     return Hub(tmp_path, lambda room: QuietAgent()).room("nb.ipynb")
 
 

@@ -21,6 +21,10 @@ from quire import protocol as p
 from quire.agent.prompt import ARM_PROMPT
 from quire.hub import Connection
 
+# Notebook metadata for the tests that compare what the kernel wrote character by character: with rich
+# output on, a result and a `print` carry colour codes.
+PLAIN_OUTPUT = {"quire": {"rich_output": False}}
+
 
 class QuietAgent:
     """An agent that does nothing, for tests of the Room alone."""

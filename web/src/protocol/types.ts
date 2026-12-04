@@ -121,6 +121,8 @@ export interface KernelInfo {
   label: string | null;
   source: "chosen" | "venv" | "builtin" | null;
   error: string | null;
+  /** The rich that draws results, prints, logs and tracebacks, or why it is off. Null: no kernel yet. */
+  rich: string | null;
 }
 
 export interface Runtime {
@@ -315,7 +317,8 @@ export type WidgetNews =
 export type ClientMessage =
   | { t: "op"; id: string; ops: ClientOp[]; base: Record<string, number> }
   | { t: "lease"; cell: string; held: boolean }
-  | { t: "exec"; cells: string[] }
+  /** `columns`: the monospace characters that fit on a line of output in this page. */
+  | { t: "exec"; cells: string[]; columns?: number }
   | { t: "kernel"; action: KernelAction }
   | { t: "save"; overwrite: boolean }
   | { t: "reload" }

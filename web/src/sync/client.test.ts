@@ -99,6 +99,13 @@ describe("NotebookClient source drafts", () => {
     expect(socket.take()).toEqual([{ t: "exec", cells: ["a"] }]);
   });
 
+  it("sends the width of the page's output with a run, once it is measured", async () => {
+    const { client, socket } = connect();
+    client.outputColumns = 96;
+    await client.run(["a"]);
+    expect(socket.take()).toEqual([{ t: "exec", cells: ["a"], columns: 96 }]);
+  });
+
   it("drops the draft and tells the user when the server rejects the edit", () => {
     const { client, socket } = connect();
     client.editSource("a", "mine");

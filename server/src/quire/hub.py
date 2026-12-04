@@ -82,6 +82,7 @@ class Room:
         self.dirty = False
         self.external_change = False
         self._kernel = p.KernelInfo()
+        self._columns: int | None = None  # the width of the page that last ran a cell
         self._kernel_lock = asyncio.Lock()
         self._save_timer: asyncio.TimerHandle | None = None
         self._runtime_queued = False
@@ -124,7 +125,7 @@ class Room:
     def runtime(self) -> p.Runtime:
         kernel = self._kernel
         if self.session is not None:
-            kernel = kernel.model_copy(update={"state": self.session.state})
+            kernel = kernel.model_copy(update={"state": self.session.state, "rich": self.session.rich})
         return p.Runtime(
             kernel=kernel,
             variables=self.variables,
@@ -154,6 +155,8 @@ class Room:
             case p.LeaseMessage():
                 self._lease(connection, message)
             case p.ExecMessage():
+                if message.columns is not None:
+                    self._columns = message.columns
                 await self.run_cells(message.cells)
             case p.KernelMessage():
                 await self._kernel_action(message.action)
@@ -262,7 +265,12 @@ class Room:
                     source=interpreter.source,
                 )
                 self.runtime_changed()
-                session = KernelSession(interpreter, self.path.parent, self._on_kernel_state)
+                session = KernelSession(
+                    interpreter,
+                    self.path.parent,
+                    self._on_kernel_state,
+                    rich_output=self.store.nb.metadata.get(QUIRE, {}).get("rich_output") is not False,
+                )
                 session.widgets.subscribe(self.broadcast)
                 await session.start()
             except KernelUnavailable as error:
@@ -321,7 +329,9 @@ class Room:
             await self.ensure_kernel()
         except KernelUnavailable:
             return []
-        assert self.executor is not None
+        assert self.executor is not None and self.session is not None
+        if self._columns is not None:
+            self.session.columns = self._columns
         try:
             futures = self.executor.submit(cell_ids)
         except (ValueError, KeyError) as error:

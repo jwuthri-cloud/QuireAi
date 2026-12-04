@@ -304,6 +304,16 @@
   color: var(--ink-2);
   white-space: pre-wrap;
 }
+/* Measures how many characters fit on a line of output. It has the shape of a cell, and no height. */
+.out-ruler {
+  height: 0;
+  padding: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+.out-ruler .out {
+  margin: 0;
+}
 .out-caption {
   margin-top: 8px;
   font-size: var(--t-xs);
@@ -315,7 +325,8 @@
   border-radius: var(--r-md);
   background: var(--bad-soft);
   font-size: 12.5px;
-  line-height: 19px;
+  line-height: normal; /* the font's own line height: the lines of a traceback's box meet */
+  font-variant-ligatures: none;
   color: var(--ink-1);
   white-space: pre-wrap;
 }
