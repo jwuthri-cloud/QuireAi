@@ -18,6 +18,7 @@ import type {
   ServerMessage,
   VarsViewRequest,
 } from "../protocol/types";
+import { WidgetLink, isWidgetNews } from "../widgets/link";
 import { QUIRE, withArm } from "./ops";
 import { type NotebookState, reduce } from "./reducer";
 
@@ -95,6 +96,11 @@ export class NotebookClient {
   /** Requests to draw a variable sent so far: each gets the next number. */
   private views = 0;
   private view: ClientView = { connection: "connecting", failures: 0, state: null, drafts: {}, notices: [] };
+  /** The kernel's widget models (ipywidgets). Their news is not notebook state: it goes here. */
+  readonly widgets = new WidgetLink({
+    post: (message) => this.act(message),
+    notify: (text) => this.notify("error", text),
+  });
 
   constructor(
     private readonly url: string,
@@ -162,7 +168,12 @@ export class NotebookClient {
         this.notify("error", message.message);
         return;
       }
+      if (isWidgetNews(message)) {
+        this.widgets.receive(message);
+        return;
+      }
       state = reduce(this.view.state, message);
+      if (message.t === "snapshot") this.widgets.reset(message.widgets, message.widgets_closed);
     } catch (error) {
       // Out of sync: drop the socket. The reconnect brings a fresh snapshot.
       this.notify("error", `Lost sync with the server (${String(error)}). Reloading the notebook.`);
@@ -182,9 +193,11 @@ export class NotebookClient {
     return true;
   }
 
-  /** Sends a message the user asked for; says so when the server cannot be reached. */
-  private act(message: ClientMessage): void {
-    if (!this.send(message)) this.notify("error", "Not connected to the server. Try again in a moment.");
+  /** Sends a message the user asked for; says so when the server cannot be reached. False: it was not sent. */
+  private act(message: ClientMessage): boolean {
+    const sent = this.send(message);
+    if (!sent) this.notify("error", "Not connected to the server. Try again in a moment.");
+    return sent;
   }
 
   // ---- notices ----

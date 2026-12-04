@@ -270,6 +270,44 @@ export interface ContextReport {
   budget: number;
 }
 
+// ---------------------------------------------------------------- widgets
+
+/** Where one binary value belongs in a widget state: ["value"], ["data", 0]. */
+export type BufferPath = (string | number)[];
+
+/** Some keys of a widget model's state. Binary values are taken out: `buffers[i]`, in base64, belongs at
+ * `buffer_paths[i]`. */
+export interface WidgetValues {
+  state: Record<string, unknown>;
+  buffer_paths: BufferPath[];
+  buffers: string[];
+}
+
+/** One live widget model of the kernel (ipywidgets): its comm id and its latest state. */
+export interface WidgetState extends WidgetValues {
+  id: string;
+}
+
+/** What a widget on the page tells its model in the kernel: new values, or an event such as a click. */
+export type WidgetData =
+  | { method: "update"; state: Record<string, unknown>; buffer_paths: BufferPath[] }
+  | { method: "custom"; content: unknown };
+
+/** What the server tells the page about the kernel's widget models. The widget link takes these
+ * (widgets/link.ts): they are not part of the notebook state. */
+export type WidgetNews =
+  | { t: "widget.open"; model: WidgetState }
+  /** `echo`: the id of the `widget.msg` that made the change, when a page made it. */
+  | ({ t: "widget.update"; comm: string; echo: string | null } & WidgetValues)
+  /** A message that is not a state change. It is not kept: a page that opens later does not get it. */
+  | { t: "widget.custom"; comm: string; content: unknown; buffers: string[] }
+  /** The kernel closed the model: its views go, and leave nothing in their place. */
+  | { t: "widget.close"; comm: string }
+  /** Every model is gone: the kernel was restarted or has ended. */
+  | { t: "widget.clear" }
+  /** The kernel has handled the `widget.msg` with this id: the widget may send its next change. */
+  | { t: "widget.idle"; id: string };
+
 // ---------------------------------------------------------------- browser -> server
 
 export type ClientMessage =
@@ -288,7 +326,9 @@ export type ClientMessage =
   | { t: "agent.chat"; chat: string }
   | { t: "checkpoint"; turn: string; action: "keep" | "undo"; cells: string[] | null; force: boolean }
   | { t: "arms"; action: "stop" | "keep" | "discard"; group: string; arm: string | null }
-  | VarsViewRequest;
+  | VarsViewRequest
+  /** A state change comes back to every page as a `widget.update` whose `echo` is this `id`. */
+  | { t: "widget.msg"; id: string; comm: string; data: WidgetData; buffers: string[] };
 
 /** Draw one kernel variable for the Variables pane. The answer is a `vars.view`, to this page only. */
 export interface VarsViewRequest {
@@ -320,6 +360,10 @@ export interface Snapshot {
   turns: Turn[];
   /** The work of each arm of the blocks started since Quire started. */
   arm_turns: Turn[];
+  /** Every live widget model of the kernel. */
+  widgets: WidgetState[];
+  /** The ids of the widget models that the kernel closed: where one was shown, nothing is shown now. */
+  widgets_closed: string[];
 }
 
 export interface OpsMessage {
@@ -372,6 +416,7 @@ export type ServerMessage =
   | { t: "agent.tool"; turn: string; call: ToolCall }
   | { t: "context.report"; report: ContextReport }
   | VarsView
+  | WidgetNews
   | { t: "error"; message: string };
 
 // ---------------------------------------------------------------- HTTP

@@ -76,6 +76,8 @@ export function makeSnapshot(cells: Cell[], extra: Partial<Snapshot> = {}): Snap
     agent: AGENT,
     turns: [],
     arm_turns: [],
+    widgets: [],
+    widgets_closed: [],
     ...extra,
   };
 }

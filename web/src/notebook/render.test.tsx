@@ -28,6 +28,10 @@ const OUTPUTS: Output[] = [
   { output_type: "display_data", data: { "text/markdown": "**bold** and $x^2$" } },
   { output_type: "display_data", data: { "application/x-unknown": "?" } },
   { output_type: "display_data", data: { "text/plain": { not: "text" } } },
+  {
+    output_type: "display_data",
+    data: { "application/vnd.jupyter.widget-view+json": { model_id: "saved", version_major: 2 }, "text/plain": "IntSlider(value=3)" },
+  },
   { output_type: "error", ename: "ZeroDivisionError", evalue: "division by zero", traceback: ["\u001b[0;31mZeroDivisionError\u001b[0m: division by zero"] },
 ];
 
@@ -140,6 +144,11 @@ describe("Notebook", () => {
     expect(html).toContain("No viewer for this output (application/x-unknown)");
     expect(html).toContain("This output is malformed: text/plain must be text.");
     expect(html).toContain("out-error");
+  });
+
+  it("says that a widget of a saved notebook has no kernel session, and does not show its text stand-in", () => {
+    expect(html).toContain("This widget&#x27;s kernel session is over. Run the cell again.");
+    expect(html).not.toContain("IntSlider(value=3)");
   });
 
   it("shows Claude's edit as a diff against the local draft, with Keep and Undo", () => {

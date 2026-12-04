@@ -8,6 +8,9 @@ agent can look at variables while a cell is running. Without subshells it waits 
 and raises KernelBusy after a short timeout.
 
 A request can name an arm (see kernel_helper): it then runs with that arm's variables.
+
+The kernel's widget models (ipywidgets) live in `widgets`: comm messages go there, whatever request
+caused them, and so does the output that an Output widget captures.
 """
 
 import ast
@@ -21,10 +24,12 @@ from jupyter_client import AsyncKernelManager
 
 from .interpreter import Interpreter, InterpreterSpecs, require_ipykernel
 from .kernel_helper import ARM_KEY
+from .widgets import WidgetStore
 
 KernelState = Literal["starting", "idle", "busy", "dead"]
 IopubHandler = Callable[[str, dict[str, Any]], None]
 
+WIDGET_FLUSH_SECONDS = 0.03  # captured output is batched this long, like the output of a cell
 HELPER_MODULE = "_quire_helper"
 _HELPER_SOURCE = (Path(__file__).parent / "kernel_helper.py").read_text()
 _INSTALL_HELPER = (
@@ -62,6 +67,8 @@ class KernelSession:
         self._replies: dict[str, asyncio.Future[dict[str, Any]]] = {}
         self._tasks: list[asyncio.Task[None]] = []
         self._running = 0
+        self.widgets = WidgetStore(self.send_comm)
+        self._widget_flush: asyncio.TimerHandle | None = None
 
     # ---- lifecycle ----
     async def start(self) -> None:
@@ -103,9 +110,17 @@ class KernelSession:
         self._replies.clear()
         self._handlers.clear()
         self._running = 0
+        self._drop_widgets()
         if self._kc is not None:
             self._kc.stop_channels()
             self._kc = None
+
+    def _drop_widgets(self) -> None:
+        """The kernel process is gone, or about to be: so are its widget models."""
+        if self._widget_flush is not None:
+            self._widget_flush.cancel()
+            self._widget_flush = None
+        self.widgets.clear()
 
     async def shutdown(self) -> None:
         await self._disconnect()
@@ -146,12 +161,22 @@ class KernelSession:
         for future in self._replies.values():
             if not future.done():
                 future.set_exception(KernelDied("the kernel process ended"))
+        self._drop_widgets()
         self._set_state("dead")
 
     def _on_iopub(self, message: dict[str, Any]) -> None:
+        if self.widgets.take(message):
+            if self.widgets.pending and self._widget_flush is None:
+                loop = asyncio.get_running_loop()
+                self._widget_flush = loop.call_later(WIDGET_FLUSH_SECONDS, self._flush_widgets)
+            return
         handler = self._handlers.get(message["parent_header"].get("msg_id", ""))
         if handler is not None:
             handler(message["msg_type"], message["content"])
+
+    def _flush_widgets(self) -> None:
+        self._widget_flush = None
+        self.widgets.flush()
 
     def _on_reply(self, message: dict[str, Any]) -> None:
         future = self._replies.get(message["parent_header"].get("msg_id", ""))
@@ -165,12 +190,17 @@ class KernelSession:
         content: dict[str, Any],
         subshell: str | None,
         metadata: dict[str, Any] | None = None,
+        buffers: list[bytes] | None = None,
+        replies: bool = True,
     ) -> str:
         message = self._kc.session.msg(msg_type, content, metadata=metadata)
         if subshell is not None:
             message["header"]["subshell_id"] = subshell
+        if buffers:
+            message["buffers"] = buffers
         msg_id = message["header"]["msg_id"]
-        self._replies[msg_id] = asyncio.get_running_loop().create_future()
+        if replies:
+            self._replies[msg_id] = asyncio.get_running_loop().create_future()
         channel.send(message)
         # A zmq socket tells its reader about new messages once (its file descriptor is edge-triggered),
         # and sending on the socket can use up that one signal for a reply that is just arriving. The
@@ -184,6 +214,31 @@ class KernelSession:
             return await self._replies[msg_id]
         finally:
             self._replies.pop(msg_id, None)
+
+    # ---- comms ----
+    def send_comm(
+        self,
+        msg_type: str,
+        comm_id: str,
+        data: dict[str, Any],
+        buffers: list[bytes],
+        on_idle: Callable[[], None] | None = None,
+    ) -> str:
+        """Sends a comm message (`comm_msg`, `comm_close`) to the kernel, as a front end does, and returns
+        its id. The kernel does not reply to one; `on_idle` is called once the kernel has handled it."""
+        if self._kc is None:
+            raise KernelDied("the kernel is not running")
+        content = {"comm_id": comm_id, "data": data}
+        msg_id = self._send(self._kc.shell_channel, msg_type, content, None, buffers=buffers, replies=False)
+        if on_idle is not None:
+
+            def route(kind: str, message: dict[str, Any]) -> None:
+                if kind == "status" and message["execution_state"] == "idle":
+                    del self._handlers[msg_id]
+                    on_idle()
+
+            self._handlers[msg_id] = route
+        return msg_id
 
     # ---- execution ----
     async def execute(

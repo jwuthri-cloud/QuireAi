@@ -307,6 +307,10 @@
 .out + .out {
   margin-top: 12px;
 }
+/* An output with nothing to show takes no room: a widget that its kernel has closed. */
+.out:empty {
+  display: none;
+}
 .out-stream {
   margin: 0;
   font-size: 12.5px;

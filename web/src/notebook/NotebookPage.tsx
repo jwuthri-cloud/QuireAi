@@ -232,6 +232,8 @@ export function NotebookPage({ path }: { path: string }) {
       // Typing in an editor or a field is not a command; Enter and Space on a control belong to it.
       if (event.target.closest(".cm-editor, input, textarea, select, [contenteditable='true'], [role='menu']")) return;
       if ((event.key === "Enter" || event.key === " ") && event.target.closest("button, a, summary")) return;
+      // A key pressed in a widget is the widget's: the arrows move a slider, they do not change the cell.
+      if (event.target.closest(".out-widget")) return;
       const pending = chord !== null && event.timeStamp - chord.at < CHORD_MS ? chord.key : null;
       const result = commandKey(input, pending);
       chord = result.pending === null ? null : { key: result.pending, at: event.timeStamp };

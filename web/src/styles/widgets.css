@@ -1,0 +1,81 @@
+/* widgets.css: Jupyter widgets (ipywidgets) in an output. Loaded with the widget libraries.
+
+   The libraries' style sheets read JupyterLab's theme variables (--jp-*). Quire's tokens stand in for
+   them here, on the element that holds a widget: the controls follow the theme, and nothing else on
+   the page gets these names. */
+
+.out-widget {
+  --jp-border-width: 1px;
+  --jp-border-color1: var(--line-2);
+  --jp-border-color2: var(--line);
+  --jp-ui-font-size1: var(--t-md);
+  --jp-ui-font-color0: var(--ink-1);
+  --jp-ui-font-color1: var(--ink-1);
+  --jp-ui-font-color2: var(--ink-3);
+  --jp-content-font-color1: var(--ink-1);
+  --jp-layout-color0: var(--bg);
+  --jp-layout-color1: var(--bg);
+  --jp-layout-color2: var(--surface-2);
+  --jp-layout-color3: var(--surface-3);
+
+  /* A control that is on, a bar that fills, a primary button. Not the accent: that one marks Claude. */
+  --jp-brand-color0: color-mix(in srgb, var(--focus) 82%, var(--bg));
+  --jp-brand-color1: var(--focus);
+  --jp-brand-color2: var(--focus-line);
+  --jp-success-color0: color-mix(in srgb, var(--live) 82%, var(--bg));
+  --jp-success-color1: var(--live);
+  --jp-info-color0: color-mix(in srgb, var(--ansi-cyan) 82%, var(--bg));
+  --jp-info-color1: var(--ansi-cyan);
+  --jp-warn-color0: color-mix(in srgb, var(--warn) 82%, var(--bg));
+  --jp-warn-color1: var(--warn);
+  --jp-error-color0: color-mix(in srgb, var(--bad) 82%, var(--bg));
+  --jp-error-color1: var(--bad);
+  /* Text on one of those colours. The library spells the name in two ways. */
+  --jp-ui-inverse-font-color0: var(--on-accent);
+  --jp-ui-inverse-font-color1: var(--on-accent);
+  --jp-inverse-ui-font-color0: var(--on-accent);
+  --jp-inverse-ui-font-color1: var(--on-accent);
+
+  /* The library derives its own variables from the ones above, but on the page's root, where the ones
+     above are not set. A variable is resolved where it is declared: so they are derived again here. */
+  --jp-widgets-color: var(--jp-content-font-color1);
+  --jp-widgets-label-color: var(--jp-widgets-color);
+  --jp-widgets-readout-color: var(--jp-widgets-color);
+  --jp-widgets-font-size: var(--jp-ui-font-size1);
+  --jp-widgets-border-width: var(--jp-border-width);
+  --jp-widgets-slider-border-width: var(--jp-widgets-border-width);
+  --jp-widgets-slider-active-handle-color: var(--jp-brand-color1);
+  --jp-widgets-input-color: var(--jp-ui-font-color1);
+  --jp-widgets-input-background-color: var(--jp-layout-color1);
+  --jp-widgets-input-border-color: var(--jp-border-color1);
+  --jp-widgets-input-focus-border-color: var(--jp-brand-color2);
+  --jp-widgets-input-border-width: var(--jp-widgets-border-width);
+  /* The library's arrow is black. This one is a grey that shows on a dark and on a light ground. */
+  --jp-widgets-dropdown-arrow: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'><path fill='%23888' d='M5.2 5.9 9 9.7l3.8-3.8 1.2 1.2-4.9 5-4.9-5z'/></svg>");
+
+  font-family: var(--font-ui);
+  font-size: var(--t-md);
+}
+
+/* The slider's track and handle have fixed light colours in the library, whatever the theme. */
+.out-widget .widget-slider .noUi-target {
+  background: transparent;
+}
+.out-widget .widget-slider .noUi-handle {
+  background: var(--raise);
+  border-color: var(--ink-3);
+}
+
+/* A label is a flex row in the library: the text beside a formula would lose its spaces. */
+.out-widget .widget-label {
+  white-space: pre;
+}
+
+/* The Output widget draws its outputs as a cell does (widgets/output.tsx). In a cell they stand in from
+   the edge; inside a widget they are already in. */
+.out-widget .widget-output > .out {
+  padding: 0;
+}
+.out-widget .widget-output > .out:first-child {
+  margin-top: 0;
+}

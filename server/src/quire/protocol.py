@@ -176,6 +176,26 @@ class ContextReport(BaseModel):
     budget: int
 
 
+# Where one binary value belongs in a widget state: ["value"], ["data", 0]. It starts with a key of the state.
+BufferPath = Annotated[list[str | int], Field(min_length=1)]
+
+
+class WidgetValues(BaseModel):
+    """Some keys of a widget model's state (ipywidgets). Binary values are taken out of `state`: each
+    of `buffer_paths` says where one belongs. The values themselves travel beside it, as `buffers`."""
+
+    state: dict[str, Any]
+    buffer_paths: list[BufferPath] = Field(default_factory=list)
+
+
+class WidgetState(WidgetValues):
+    """One live widget model of the kernel: its comm id and its latest state. `buffers[i]`, in base64,
+    belongs at `buffer_paths[i]`."""
+
+    id: str
+    buffers: list[str] = Field(default_factory=list)
+
+
 # ---------------------------------------------------------------- browser -> server
 
 ClientOp = Annotated[
@@ -310,6 +330,32 @@ class VarsViewMessage(BaseModel):
     descending: bool = False
 
 
+class WidgetStateChange(WidgetValues):
+    """The user changed a control: these keys of the model's state have new values."""
+
+    method: Literal["update"] = "update"
+
+
+class WidgetEvent(BaseModel):
+    """Something happened in a widget that is not a state change, such as a click on a button."""
+
+    method: Literal["custom"] = "custom"
+    content: Any = None
+
+
+class WidgetMessage(BaseModel):
+    """A widget on the page talks to its model in the kernel: a comm message, with `buffers` in base64.
+
+    A state change comes back to every page as a `widget.update` whose `echo` is this message's `id`.
+    The page that sent the message gets a `widget.idle` once the kernel has handled it."""
+
+    t: Literal["widget.msg"] = "widget.msg"
+    id: str = Field(max_length=64)
+    comm: str = Field(max_length=200)
+    data: Annotated[WidgetStateChange | WidgetEvent, Field(discriminator="method")]
+    buffers: list[str] = Field(default_factory=list)
+
+
 ClientMessage = Annotated[
     EditMessage
     | LeaseMessage
@@ -326,7 +372,8 @@ ClientMessage = Annotated[
     | OpenChatMessage
     | CheckpointMessage
     | ArmsMessage
-    | VarsViewMessage,
+    | VarsViewMessage
+    | WidgetMessage,
     Field(discriminator="t"),
 ]
 CLIENT_MESSAGE: TypeAdapter[ClientMessage] = TypeAdapter(ClientMessage)
@@ -344,6 +391,9 @@ class Snapshot(BaseModel):
     agent: AgentState
     turns: list[Turn]
     arm_turns: list[Turn] = Field(default_factory=list)  # the work of each arm of the open blocks
+    widgets: list[WidgetState] = Field(default_factory=list)  # every live widget model of the kernel
+    # The ids of the widget models that the kernel closed: where one was shown, nothing is shown now.
+    widgets_closed: list[str] = Field(default_factory=list)
 
 
 class OpsMessage(BaseModel):
@@ -435,6 +485,55 @@ class VarsView(BaseModel):
     descending: bool = False
 
 
+class WidgetOpen(BaseModel):
+    """The kernel made a widget model."""
+
+    t: Literal["widget.open"] = "widget.open"
+    model: WidgetState
+
+
+class WidgetUpdate(WidgetValues):
+    """Some keys of a widget model's state have new values: from the kernel, or from a page.
+
+    `echo` is the `id` of the `widget.msg` that made the change, when a page made it. Every page gets
+    the changes of all pages in one order, so they agree; the page that made a change knows its own."""
+
+    t: Literal["widget.update"] = "widget.update"
+    comm: str
+    buffers: list[str] = Field(default_factory=list)
+    echo: str | None = None
+
+
+class WidgetCustom(BaseModel):
+    """The kernel sent a widget a message that is not a state change. It is not kept: a page that opens
+    later does not get it."""
+
+    t: Literal["widget.custom"] = "widget.custom"
+    comm: str
+    content: Any = None
+    buffers: list[str] = Field(default_factory=list)
+
+
+class WidgetClose(BaseModel):
+    """The kernel closed a widget model: its views go, and leave nothing in their place."""
+
+    t: Literal["widget.close"] = "widget.close"
+    comm: str
+
+
+class WidgetsCleared(BaseModel):
+    """Every widget model is gone: the kernel was restarted or has ended."""
+
+    t: Literal["widget.clear"] = "widget.clear"
+
+
+class WidgetIdle(BaseModel):
+    """The kernel has handled a `widget.msg`: the page may send that widget's next change."""
+
+    t: Literal["widget.idle"] = "widget.idle"
+    id: str  # of the `widget.msg`
+
+
 class ErrorMessage(BaseModel):
     """Something the user should see as a notice."""
 
@@ -454,6 +553,12 @@ ServerMessage = (
     | ToolMessage
     | ContextMessage
     | VarsView
+    | WidgetOpen
+    | WidgetUpdate
+    | WidgetCustom
+    | WidgetClose
+    | WidgetsCleared
+    | WidgetIdle
     | ErrorMessage
 )
 

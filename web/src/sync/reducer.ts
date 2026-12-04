@@ -10,6 +10,7 @@ import type {
   Turn,
   VarsView,
 } from "../protocol/types";
+import { isWidgetNews } from "../widgets/link";
 import { applyOps } from "./ops";
 
 export interface NotebookState {
@@ -54,12 +55,14 @@ function withTool(turn: Turn, call: ToolCall): Turn {
 
 export function reduce(state: NotebookState | null, message: ServerMessage): NotebookState {
   if (message.t === "snapshot") {
-    const { t: _t, ...snapshot } = message;
+    // The kernel's widget models are not notebook state: the widget link takes them (widgets/link.ts).
+    const { t: _t, widgets: _widgets, widgets_closed: _closed, ...snapshot } = message;
     // Reports and the drawing are not part of a snapshot; those of the same notebook stay across a reconnect.
     const kept = state?.path === message.path ? state : null;
     return { ...snapshot, reports: kept?.reports ?? {}, drawing: kept?.drawing ?? null };
   }
   if (state === null) throw new SyncError(`'${message.t}' arrived before the first snapshot`);
+  if (isWidgetNews(message)) return state; // for the widget link, like the models of a snapshot
   switch (message.t) {
     case "ops":
       return { ...state, rev: message.rev, cells: applyOps(state.cells, message.ops) };

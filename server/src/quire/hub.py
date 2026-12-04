@@ -6,6 +6,7 @@ finds the same kernel and the same Claude session.
 """
 
 import asyncio
+import base64
 import contextlib
 import uuid
 from collections.abc import Callable, Coroutine
@@ -24,6 +25,7 @@ from .kernel.executor import Executor, RunResult
 from .kernel.interpreter import KernelUnavailable, choose_interpreter
 from .kernel.session import EvaluationError, KernelBusy, KernelDied, KernelSession, KernelState
 from .kernel.variable_view import view_variable
+from .kernel.widgets import MAX_MESSAGE_BYTES, Values, message_size, too_large
 
 SAVE_DELAY = 1.0  # seconds of quiet before an autosave
 
@@ -103,6 +105,7 @@ class Room:
         self.broadcast(p.ErrorMessage(message=message))
 
     def _snapshot(self, connection: Connection) -> p.Snapshot:
+        widgets = self.session.widgets if self.session is not None else None
         return p.Snapshot(
             conn=connection.id,
             rev=self.store.rev,
@@ -112,6 +115,8 @@ class Room:
             agent=self.agent.state,
             turns=self.agent.turns,
             arm_turns=self.agent.arm_turns,
+            widgets=widgets.snapshot() if widgets is not None else [],
+            widgets_closed=list(widgets.closed) if widgets is not None else [],
         )
 
     # ---- runtime state ----
@@ -176,6 +181,8 @@ class Room:
                 await self.agent.decide_arms(message.action, message.group, message.arm)
             case p.VarsViewMessage():
                 self._spawn(self._view_variable(connection, message))  # the kernel may take a while
+            case p.WidgetMessage():
+                self._to_widget(connection, message)
 
     def _edit(self, connection: Connection, message: p.EditMessage) -> None:
         try:
@@ -255,6 +262,7 @@ class Room:
                 )
                 self.runtime_changed()
                 session = KernelSession(interpreter, self.path.parent, self._on_kernel_state)
+                session.widgets.subscribe(self.broadcast)
                 await session.start()
             except KernelUnavailable as error:
                 self._kernel = self._kernel.model_copy(update={"state": "off", "error": str(error)})
@@ -359,6 +367,23 @@ class Room:
 
     async def _view_variable(self, connection: Connection, message: p.VarsViewMessage) -> None:
         connection.send(await view_variable(self.session, message))
+
+    def _to_widget(self, connection: Connection, message: p.WidgetMessage) -> None:
+        """A widget on a page talks to its model in the kernel."""
+        session = self.session
+        if session is None or message.comm not in session.widgets.models:
+            return  # the model went with its kernel, and the page was told so
+        data = message.data.model_dump()
+        buffers = [base64.b64decode(buffer, validate=True) for buffer in message.buffers]
+        handled = p.WidgetIdle(id=message.id)
+        size = message_size(data, buffers)
+        if size > MAX_MESSAGE_BYTES:
+            connection.send(p.ErrorMessage(message=too_large("What the widget sent", size)))
+            connection.send(handled)  # the kernel never gets it: the widget must not wait for it
+            return
+        if isinstance(message.data, p.WidgetStateChange):
+            session.widgets.from_page(message.comm, Values.of(data, buffers), echo=message.id)
+        session.send_comm("comm_msg", message.comm, data, buffers, lambda: connection.send(handled))
 
     def _spawn(self, coroutine: Coroutine[Any, Any, None]) -> None:
         task = asyncio.get_running_loop().create_task(coroutine)

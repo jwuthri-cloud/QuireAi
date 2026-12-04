@@ -1,7 +1,7 @@
 import { parseSize } from "./Resizer";
 import { describe, expect, it } from "vitest";
 import { commandKey, globalKey } from "../notebook/keyboard";
-import { asText, pickMime, planHtml } from "../outputs/mime";
+import { MIME_ORDER, WIDGET_VIEW, asText, pickMime, planHtml } from "../outputs/mime";
 import { diffLines } from "./diff";
 import { PLOTLY, pickMime as pick } from "../outputs/mime";
 import { isFigure, plotlyBody } from "../outputs/PlotlyOutput";
@@ -64,7 +64,14 @@ describe("mime", () => {
   it("picks the richest type the page can show", () => {
     expect(pickMime({ "text/plain": "<Figure>", "image/png": "AAAA" })).toBe("image/png");
     expect(pickMime({ "text/plain": "df", "text/html": "<table></table>" })).toBe("text/html");
-    expect(pickMime({ "application/vnd.jupyter.widget-view+json": {} })).toBeNull();
+    expect(pickMime({ "application/x-unknown": {} })).toBeNull();
+  });
+
+  it("shows a widget, not the text that ipywidgets sends with it", () => {
+    const shown = { "text/plain": "IntSlider(value=3)", "application/vnd.jupyter.widget-view+json": { model_id: "m" } };
+    expect(pickMime(shown)).toBe(WIDGET_VIEW);
+    expect(MIME_ORDER[0]).toBe(WIDGET_VIEW);
+    expect(MIME_ORDER.at(-1)).toBe("text/plain");
   });
 
   it("joins nbformat line lists and refuses non-text", () => {

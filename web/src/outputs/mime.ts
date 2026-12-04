@@ -3,9 +3,12 @@
 import type { MimeBundle } from "../protocol/types";
 
 export const PLOTLY = "application/vnd.plotly.v1+json";
+/** A widget of the kernel (ipywidgets): the bundle names the widget's model. */
+export const WIDGET_VIEW = "application/vnd.jupyter.widget-view+json";
 
-/** Richest first, as in JupyterLab. Types that need a widget manager or raw JavaScript are not shown. */
+/** Richest first, as in JupyterLab. Types that need raw JavaScript are not shown. */
 export const MIME_ORDER = [
+  WIDGET_VIEW, // before the text that ipywidgets also sends: that one only names the widget's class
   PLOTLY, // before the HTML that plotly also sends: that one needs a notebook's own script loader
   "text/html",
   "text/markdown",
