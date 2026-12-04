@@ -2,7 +2,7 @@
 
 import { THEMES, nextTheme, setTheme } from "../lib/theme";
 import { type Place, armOf, blockAt, blockOf, home, mainCells, sameArm } from "../notebook/arms";
-import type { UiActions, UiState } from "../notebook/ui";
+import type { DrawerTab, UiActions, UiState } from "../notebook/ui";
 import { cellsOnPage, folds } from "../outline/sections";
 import type { Cell, CellKind } from "../protocol/types";
 import type { NotebookClient } from "../sync/client";
@@ -15,7 +15,8 @@ export interface CommandContext {
   ui: UiState;
   actions: UiActions;
   setPanel(open: boolean): void;
-  setTerminal(open: boolean): void;
+  /** Opens the drawer under the notebook on one of its tabs; null closes it. */
+  setDrawer(tab: DrawerTab | null): void;
   setOutline(open: boolean): void;
   focusComposer(): void;
   /** Shows the find bar and puts the cursor in it. */
@@ -127,6 +128,11 @@ function withSelected(action: (ctx: CommandContext, cell: Cell) => void): (ctx: 
   };
 }
 
+/** Opens the drawer on a tab. When that tab is the one on show, closes the drawer. */
+function toggleDrawer(ctx: CommandContext, tab: DrawerTab): void {
+  ctx.setDrawer(ctx.ui.drawer === tab ? null : tab);
+}
+
 export const COMMANDS: readonly Command[] = [
   { id: "cell.run", title: "Run cell", keys: "⌘↵", run: withSelected(runCell) },
   {
@@ -221,7 +227,8 @@ export const COMMANDS: readonly Command[] = [
   { id: "claude.mode-auto", title: "Claude may: edit and run without asking", run: (ctx) => ctx.client.setMode("auto") },
   { id: "view.find", title: "Find and replace in the cells", keys: "⌘F", run: (ctx) => ctx.openFind() },
   { id: "view.panel", title: "Show or hide the Claude panel", run: (ctx) => ctx.setPanel(!ctx.ui.panel) },
-  { id: "view.terminal", title: "Show or hide the terminal", keys: "⌘J", run: (ctx) => ctx.setTerminal(!ctx.ui.terminal) },
+  { id: "view.terminal", title: "Show or hide the terminal", keys: "⌘J", run: (ctx) => toggleDrawer(ctx, "terminal") },
+  { id: "view.variables", title: "Show or hide the variables", keys: "⌘⇧I", run: (ctx) => toggleDrawer(ctx, "variables") },
   { id: "view.outline", title: "Show or hide the outline", keys: "⌘⇧O", run: (ctx) => ctx.setOutline(!ctx.ui.outline) },
   { id: "view.theme", title: "Switch to the next theme", run: () => nextTheme() },
   ...THEMES.map((theme) => ({ id: `theme.${theme.id}`, title: `Theme: ${theme.name}`, run: () => setTheme(theme.id) })),

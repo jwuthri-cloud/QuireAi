@@ -23,6 +23,7 @@ from .doc.store import Batch, Conflict, NotebookStore
 from .kernel.executor import Executor, RunResult
 from .kernel.interpreter import KernelUnavailable, choose_interpreter
 from .kernel.session import EvaluationError, KernelBusy, KernelDied, KernelSession, KernelState
+from .kernel.variable_view import view_variable
 
 SAVE_DELAY = 1.0  # seconds of quiet before an autosave
 
@@ -173,6 +174,8 @@ class Room:
                 self.agent.decide_checkpoint(message.turn, message.action, message.cells, message.force)
             case p.ArmsMessage():
                 await self.agent.decide_arms(message.action, message.group, message.arm)
+            case p.VarsViewMessage():
+                self._spawn(self._view_variable(connection, message))  # the kernel may take a while
 
     def _edit(self, connection: Connection, message: p.EditMessage) -> None:
         try:
@@ -353,6 +356,9 @@ class Room:
             for item in listed["variables"]
         ]
         self.runtime_changed()
+
+    async def _view_variable(self, connection: Connection, message: p.VarsViewMessage) -> None:
+        connection.send(await view_variable(self.session, message))
 
     def _spawn(self, coroutine: Coroutine[Any, Any, None]) -> None:
         task = asyncio.get_running_loop().create_task(coroutine)

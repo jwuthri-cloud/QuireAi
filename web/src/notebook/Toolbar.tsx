@@ -19,6 +19,7 @@ import {
   Square,
   SquareTerminal,
   Trash2,
+  Variable,
 } from "lucide-react";
 import { commandById } from "../commands/commands";
 import type { CellKind } from "../protocol/types";
@@ -133,12 +134,21 @@ export function Toolbar({ state, ui }: { state: NotebookState; ui: UiState }) {
       </button>
       <button
         className="icon-btn tool-text"
-        aria-pressed={ui.terminal}
+        aria-pressed={ui.drawer === "terminal"}
         title={hint("view.terminal")}
         onClick={() => actions.run("view.terminal")}
       >
         <SquareTerminal />
         Terminal
+      </button>
+      <button
+        className="icon-btn tool-text"
+        aria-pressed={ui.drawer === "variables"}
+        title={hint("view.variables")}
+        onClick={() => actions.run("view.variables")}
+      >
+        <Variable />
+        Variables
       </button>
       <button className="icon-btn tool-text" title={hint("view.palette")} onClick={() => actions.run("view.palette")}>
         <CommandIcon />

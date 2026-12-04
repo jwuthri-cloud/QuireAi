@@ -16,6 +16,7 @@ import type {
   PermissionMode,
   RejectMessage,
   ServerMessage,
+  VarsViewRequest,
 } from "../protocol/types";
 import { QUIRE, withArm } from "./ops";
 import { type NotebookState, reduce } from "./reducer";
@@ -91,6 +92,8 @@ export class NotebookClient {
   /** The cells deleted in this tab, oldest first, with where each one was: `undoDelete` puts the last back. */
   private deleted: { cell: Cell; index: number }[] = [];
   private counter = 0;
+  /** Requests to draw a variable sent so far: each gets the next number. */
+  private views = 0;
   private view: ClientView = { connection: "connecting", failures: 0, state: null, drafts: {}, notices: [] };
 
   constructor(
@@ -489,6 +492,15 @@ export class NotebookClient {
 
   checkpoint(turn: string, action: "keep" | "undo", cells: string[] | null = null, force = false): void {
     this.act({ t: "checkpoint", turn, action, cells, force });
+  }
+
+  /**
+   * Asks the server to draw one variable of the kernel: the answer arrives as `state.drawing`, with the
+   * number this returns. Null when the server cannot be reached now: nothing was asked.
+   */
+  viewVariable(ask: Omit<VarsViewRequest, "t" | "id">): number | null {
+    this.views += 1;
+    return this.send({ t: "vars.view", id: this.views, ...ask }) ? this.views : null;
   }
 
   /**

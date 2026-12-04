@@ -8,6 +8,7 @@ import type {
   ServerMessage,
   ToolCall,
   Turn,
+  VarsView,
 } from "../protocol/types";
 import { applyOps } from "./ops";
 
@@ -25,6 +26,8 @@ export interface NotebookState {
   arm_turns: Turn[];
   /** The context packet of each turn, by turn id. */
   reports: Readonly<Record<string, ContextReport>>;
+  /** The variable the server drew last for this page (the Variables pane). */
+  drawing: VarsView | null;
 }
 
 /** A message arrived that the current state cannot take: the client must ask for a new snapshot. */
@@ -52,8 +55,9 @@ function withTool(turn: Turn, call: ToolCall): Turn {
 export function reduce(state: NotebookState | null, message: ServerMessage): NotebookState {
   if (message.t === "snapshot") {
     const { t: _t, ...snapshot } = message;
-    // Reports are not part of a snapshot; those of the same notebook stay valid across a reconnect.
-    return { ...snapshot, reports: state?.path === message.path ? state.reports : {} };
+    // Reports and the drawing are not part of a snapshot; those of the same notebook stay across a reconnect.
+    const kept = state?.path === message.path ? state : null;
+    return { ...snapshot, reports: kept?.reports ?? {}, drawing: kept?.drawing ?? null };
   }
   if (state === null) throw new SyncError(`'${message.t}' arrived before the first snapshot`);
   switch (message.t) {
@@ -86,6 +90,9 @@ export function reduce(state: NotebookState | null, message: ServerMessage): Not
       return updateTurn(state, message.turn, (turn) => withTool(turn, message.call));
     case "context.report":
       return { ...state, reports: { ...state.reports, [message.report.turn]: message.report } };
+    case "vars.view":
+      // Answers can overtake each other: the answer to an older request never replaces a newer one.
+      return state.drawing !== null && message.id < state.drawing.id ? state : { ...state, drawing: message };
     case "error":
       return state;
   }

@@ -7,7 +7,7 @@ import { type ITheme, Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import "../styles/terminal.css";
 import { X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTheme } from "../lib/theme";
 import type { TerminalMessage } from "../protocol/types";
 
@@ -44,10 +44,14 @@ function colors(): ITheme {
 interface TerminalPaneProps {
   /** The notebook, relative to the served folder: its terminal starts in its folder. */
   path: string;
+  /** The tabs of the drawer this pane is in: they stand first in its head. */
+  tabs: ReactNode;
+  /** Another tab of the drawer is on show: the terminal keeps its screen and is not displayed. */
+  hidden: boolean;
   onHide(): void;
 }
 
-export default function TerminalPane({ path, onHide }: TerminalPaneProps) {
+export default function TerminalPane({ path, tabs, hidden, onHide }: TerminalPaneProps) {
   const host = useRef<HTMLDivElement>(null);
   const terminal = useRef<Terminal | null>(null);
   const endShell = useRef<() => void>(() => {});
@@ -135,11 +139,16 @@ export default function TerminalPane({ path, onHide }: TerminalPaneProps) {
     if (terminal.current !== null) terminal.current.options.theme = colors();
   }, [theme]);
 
+  // On show again after another tab: the keys go to the shell, as when the terminal opens.
+  useEffect(() => {
+    if (!hidden) terminal.current?.focus();
+  }, [hidden]);
+
   const folder = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : ".";
   return (
-    <section className="terminal" aria-label="Terminal">
+    <section className="terminal" aria-label="Terminal" hidden={hidden}>
       <div className="terminal-head">
-        <span className="title">Terminal</span>
+        {tabs}
         <span className="where">{folder}</span>
         <span className="state" role="status">
           {status === "connecting" && "connecting…"}

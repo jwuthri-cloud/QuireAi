@@ -287,7 +287,25 @@ export type ClientMessage =
   | { t: "agent.new" }
   | { t: "agent.chat"; chat: string }
   | { t: "checkpoint"; turn: string; action: "keep" | "undo"; cells: string[] | null; force: boolean }
-  | { t: "arms"; action: "stop" | "keep" | "discard"; group: string; arm: string | null };
+  | { t: "arms"; action: "stop" | "keep" | "discard"; group: string; arm: string | null }
+  | VarsViewRequest;
+
+/** Draw one kernel variable for the Variables pane. The answer is a `vars.view`, to this page only. */
+export interface VarsViewRequest {
+  t: "vars.view";
+  /** The page's number for this request: echoed in the answer. */
+  id: number;
+  name: string;
+  /** How many monospace characters fit the pane. */
+  width: number;
+  /** Page of rows, or of items. */
+  page: number;
+  /** The first column on show. */
+  offset: number;
+  /** The name of the column a frame is sorted by. */
+  sort: string | null;
+  descending: boolean;
+}
 
 // ---------------------------------------------------------------- server -> browser
 
@@ -320,6 +338,28 @@ export interface RejectMessage {
   cells: Cell[];
 }
 
+/** One variable, drawn by the server for this page. `page`, `pages`, `offset` and `sort` say what it shows. */
+export interface VarsView {
+  t: "vars.view";
+  /** Of the request this answers. */
+  id: number;
+  name: string;
+  /** The drawing: text with ANSI colour codes, in the 16 standard colours. */
+  text: string;
+  /** One line in place of the drawing: the kernel is busy, the variable is gone. */
+  error: string | null;
+  page: number;
+  pages: number;
+  offset: number;
+  /** How many columns of a frame or an array fit the width. */
+  shown: number;
+  column_count: number;
+  /** The column names of a frame. */
+  sortable: string[];
+  sort: string | null;
+  descending: boolean;
+}
+
 export type ServerMessage =
   | Snapshot
   | OpsMessage
@@ -331,6 +371,7 @@ export type ServerMessage =
   | { t: "agent.delta"; turn: string; field: "answer" | "thinking"; text: string }
   | { t: "agent.tool"; turn: string; call: ToolCall }
   | { t: "context.report"; report: ContextReport }
+  | VarsView
   | { t: "error"; message: string };
 
 // ---------------------------------------------------------------- HTTP

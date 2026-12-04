@@ -26,6 +26,7 @@ export function globalKey(input: KeyInput): string | null {
   if (key === "f" && !input.shift) return "view.find";
   if (key === "p" && input.shift) return "view.palette";
   if (key === "o" && input.shift) return "view.outline";
+  if (key === "i" && input.shift) return "view.variables";
   return null;
 }
 

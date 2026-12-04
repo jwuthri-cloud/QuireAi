@@ -295,6 +295,21 @@ class ArmsMessage(BaseModel):
     arm: str | None = None  # required for `keep`
 
 
+class VarsViewMessage(BaseModel):
+    """Draw one kernel variable for the Variables pane. The answer is a `vars.view`, to this connection only.
+
+    A frame is read one page of rows and one window of columns at a time, and the kernel sorts it."""
+
+    t: Literal["vars.view"] = "vars.view"
+    id: int = Field(ge=0)  # the page's number for this request: echoed in the answer
+    name: str = Field(max_length=500)
+    width: int = Field(ge=20, le=400)  # how many monospace characters fit the pane
+    page: int = Field(default=0, ge=0)  # of rows, or of items
+    offset: int = Field(default=0, ge=0)  # the first column on show
+    sort: str | None = Field(default=None, max_length=500)  # the name of the column a frame is sorted by
+    descending: bool = False
+
+
 ClientMessage = Annotated[
     EditMessage
     | LeaseMessage
@@ -310,7 +325,8 @@ ClientMessage = Annotated[
     | NewChatMessage
     | OpenChatMessage
     | CheckpointMessage
-    | ArmsMessage,
+    | ArmsMessage
+    | VarsViewMessage,
     Field(discriminator="t"),
 ]
 CLIENT_MESSAGE: TypeAdapter[ClientMessage] = TypeAdapter(ClientMessage)
@@ -399,6 +415,26 @@ class ContextMessage(BaseModel):
     report: ContextReport
 
 
+class VarsView(BaseModel):
+    """One variable, drawn for the page that asked. `text` has ANSI colour codes: the 16 standard colours.
+
+    `page`, `pages`, `offset` and `sort` say what the drawing shows: the kernel moves them into range."""
+
+    t: Literal["vars.view"] = "vars.view"
+    id: int  # of the request this answers
+    name: str
+    text: str = ""
+    error: str | None = None  # one line in place of the drawing: the kernel is busy, the variable is gone
+    page: int = 0
+    pages: int = 1
+    offset: int = 0  # the first column on show
+    shown: int = 0  # how many columns of a frame or an array fit the width
+    column_count: int = 0
+    sortable: list[str] = Field(default_factory=list)  # the column names of a frame
+    sort: str | None = None
+    descending: bool = False
+
+
 class ErrorMessage(BaseModel):
     """Something the user should see as a notice."""
 
@@ -417,6 +453,7 @@ ServerMessage = (
     | TurnDelta
     | ToolMessage
     | ContextMessage
+    | VarsView
     | ErrorMessage
 )
 

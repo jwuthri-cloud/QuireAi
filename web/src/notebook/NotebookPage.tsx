@@ -2,8 +2,6 @@
 
 import {
   type CSSProperties,
-  Suspense,
-  lazy,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -15,6 +13,8 @@ import {
 import { Palette } from "../commands/Palette";
 import { PromptEditor } from "../panel/PromptEditor";
 import { execute } from "../commands/commands";
+import { Drawer } from "../drawer/Drawer";
+import { rememberDrawer, storedDrawer } from "../drawer/stored";
 import type { EditorHandle } from "../editor/CodeEditor";
 import type { MentionData } from "../editor/mentions";
 import { FindBar, type FindHandle, findHasFocus } from "../find/FindBar";
@@ -34,11 +34,7 @@ import { TopBar } from "./TopBar";
 import { commandKey, globalKey } from "./keyboard";
 import { INITIAL_UI, type UiActions, UiActionsContext, type UiState, reduceUi } from "./ui";
 
-// The terminal brings its own library: it is fetched when the terminal is first shown.
-const TerminalPane = lazy(() => import("../terminal/TerminalPane"));
-
 const PANEL_KEY = "quire.panel";
-const TERMINAL_KEY = "quire.terminal";
 const OUTLINE_KEY = "quire.outline";
 const PANEL_WIDTH_KEY = "quire.panel.width";
 const TERMINAL_HEIGHT_KEY = "quire.terminal.height";
@@ -55,7 +51,7 @@ function initialUi(): UiState {
     return {
       ...INITIAL_UI,
       panel: localStorage.getItem(PANEL_KEY) !== "hidden",
-      terminal: localStorage.getItem(TERMINAL_KEY) === "shown",
+      drawer: storedDrawer(),
       outline: localStorage.getItem(OUTLINE_KEY) === "shown",
     };
   } catch {
@@ -164,9 +160,9 @@ export function NotebookPage({ path }: { path: string }) {
             remember(PANEL_KEY, open);
             dispatch({ type: "panel", open });
           },
-          setTerminal(open) {
-            remember(TERMINAL_KEY, open);
-            dispatch({ type: "terminal", open });
+          setDrawer(tab) {
+            rememberDrawer(tab);
+            dispatch({ type: "drawer", tab });
           },
           setOutline(open) {
             remember(OUTLINE_KEY, open);
@@ -222,9 +218,9 @@ export function NotebookPage({ path }: { path: string }) {
         selection: !(window.getSelection()?.isCollapsed ?? true),
       };
       const everywhere = globalKey(input);
-      // In the terminal the keys belong to the shell; only the terminal's own shortcut still works.
+      // In the terminal the keys belong to the shell; only the shortcuts of the drawer's tabs still work.
       const inTerminal = event.target instanceof Element && event.target.closest(".terminal") !== null;
-      if (everywhere !== null && (!inTerminal || everywhere === "view.terminal")) {
+      if (everywhere !== null && (!inTerminal || everywhere === "view.terminal" || everywhere === "view.variables")) {
         event.preventDefault();
         actions.run(everywhere);
         return;
@@ -269,15 +265,13 @@ export function NotebookPage({ path }: { path: string }) {
               <Banners runtime={view.state.runtime} />
               <Notebook state={view.state} drafts={view.drafts} ui={ui} mentions={mentions} />
             </main>
-            {ui.terminal && (
+            {ui.drawer !== null && (
               <>
-                <Suspense fallback={null}>
-                  <TerminalPane path={path} onHide={() => actions.run("view.terminal")} />
-                </Suspense>
+                <Drawer path={path} state={view.state} tab={ui.drawer} />
                 <Resizer
                   axis="y"
-                  label="Resize the terminal"
-                  measure={() => document.querySelector(".terminal")?.getBoundingClientRect().height ?? 0}
+                  label="Resize the terminal and the variables"
+                  measure={() => document.querySelector(".drawer")?.getBoundingClientRect().height ?? 0}
                   sizeAt={(pointer) => window.innerHeight - pointer.clientY}
                   onResize={resizeTerminal}
                 />

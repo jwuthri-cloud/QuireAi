@@ -1,0 +1,36 @@
+/* drawer.css: the drawer under the notebook. Its tabs are the terminal and the kernel's variables. */
+
+.drawer {
+  grid-column: 1;
+  grid-row: 4;
+  display: grid; /* one cell: the tab on show fills it */
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  height: var(--terminal-h, 300px); /* --terminal-h: the height the user dragged it to */
+  min-width: 0;
+  border-top: 1px solid var(--line);
+  background: var(--bg-2);
+}
+
+/* The tabs stand first in the head of each pane. */
+.drawer-tabs {
+  display: flex;
+  gap: 2px;
+  margin-left: -8px; /* the text of the first tab lines up with the notebook's edge */
+}
+.drawer-tabs button {
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--r-sm);
+  font-size: var(--t-sm);
+  font-weight: var(--w-med);
+  color: var(--ink-3);
+  transition: background var(--m-1), color var(--m-1);
+}
+.drawer-tabs button:hover {
+  color: var(--ink-1);
+}
+.drawer-tabs button[aria-selected="true"] {
+  background: var(--surface-2);
+  color: var(--ink-1);
+  cursor: default;
+}

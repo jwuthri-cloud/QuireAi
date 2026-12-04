@@ -5,6 +5,8 @@ import type { Point } from "../editor/CodeEditor";
 import type { Tabs } from "./arms";
 
 export type Mode = "command" | "edit";
+/** The tabs of the drawer under the notebook. */
+export type DrawerTab = "terminal" | "variables";
 
 export interface UiState {
   selected: string | null;
@@ -17,8 +19,8 @@ export interface UiState {
   /** The find bar is shown. */
   find: boolean;
   panel: boolean;
-  /** The terminal drawer is shown. Its shell runs on the server whether it is shown or not. */
-  terminal: boolean;
+  /** The open tab of the drawer under the notebook, or null when the drawer is closed. */
+  drawer: DrawerTab | null;
   /** The outline is shown, on the left of the notebook. */
   outline: boolean;
   /** The turn whose context packet the panel shows open. */
@@ -36,7 +38,7 @@ export type UiEvent =
   | { type: "prompt"; open: boolean }
   | { type: "find"; open: boolean }
   | { type: "panel"; open: boolean }
-  | { type: "terminal"; open: boolean }
+  | { type: "drawer"; tab: DrawerTab | null }
   | { type: "outline"; open: boolean }
   | { type: "inspect"; turn: string | null }
   | { type: "tab"; group: string; arm: string };
@@ -49,7 +51,7 @@ export const INITIAL_UI: UiState = {
   prompt: false,
   find: false,
   panel: true,
-  terminal: false,
+  drawer: null,
   outline: false,
   inspector: null,
   tabs: {},
@@ -77,8 +79,8 @@ export function reduceUi(state: UiState, event: UiEvent): UiState {
       return { ...state, find: event.open };
     case "panel":
       return { ...state, panel: event.open };
-    case "terminal":
-      return { ...state, terminal: event.open };
+    case "drawer":
+      return { ...state, drawer: event.tab };
     case "outline":
       return { ...state, outline: event.open };
     case "inspect":

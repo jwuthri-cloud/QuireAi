@@ -77,6 +77,7 @@ ssh -N -L N:127.0.0.1:N host
 | `Cmd+K` | ask in the panel |
 | `Cmd+J` | show or hide the terminal |
 | `Cmd+F` / `f` | find and replace in the cells |
+| `Cmd+Shift+I` | show or hide the variables |
 | `Cmd+Shift+P` | all commands |
 | `Shift+Tab` (in panel) | switch permission mode |
 
@@ -102,6 +103,19 @@ notebook's folder, on the machine that runs Quire (so on the remote machine when
   shows its recent output when you come back. "End shell" ends it; so does stopping Quire.
 - Only you reach it: it is behind the same login as the notebook. Claude has no access to it.
 - macOS and Linux only.
+
+### Variables
+
+`Cmd+Shift+I`, or "Variables" in the toolbar, opens the kernel's variables on a second tab of the same
+drawer. The list follows the kernel: it updates after each run.
+
+- Click a variable to see it. A DataFrame is a table with its dtypes and its index, 50 rows to a page.
+  An array or a tensor shows its shape, dtype, statistics and a corner of its values. A dict, list, set
+  or tuple shows its items. Anything else shows a short description.
+- The kernel pages and sorts a frame, so only the rows on show leave it. A wide frame shows the columns
+  that fit the pane; the arrows next to "columns" step to the others.
+- The server draws the variable with [rich](https://github.com/Textualize/rich), as text in the colours
+  of the theme, as wide as the pane.
 
 ### Prompts
 

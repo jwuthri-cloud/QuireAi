@@ -1,14 +1,15 @@
-/* terminal.css: the notebook's terminal, a drawer under the notebook. Loaded with the terminal itself. */
+/* terminal.css: the notebook's terminal, a tab of the drawer under the notebook (drawer.css).
+   Loaded with the terminal itself. */
 
 .terminal {
-  grid-column: 1;
-  grid-row: 4;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
-  height: var(--terminal-h, 300px); /* --terminal-h: the height the user dragged it to */
   min-width: 0;
-  border-top: 1px solid var(--line);
-  background: var(--bg-2);
+  min-height: 0;
+}
+/* Another tab of the drawer is on show: the terminal stays as it is, out of sight. */
+.terminal[hidden] {
+  display: none;
 }
 .terminal-head {
   display: flex;
@@ -18,10 +19,6 @@
   padding: 0 var(--s4) 0 var(--s5);
   font-size: var(--t-sm);
   color: var(--ink-3);
-}
-.terminal-head .title {
-  font-weight: var(--w-med);
-  color: var(--ink-2);
 }
 .terminal-head .where {
   font-family: var(--font-mono);

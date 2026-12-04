@@ -255,7 +255,9 @@ describe("Toolbar", () => {
     expect(html).toContain('title="Delete cell (d d)"');
     expect(html).toContain('title="Show all commands (⌘⇧P)"');
     expect(html).toContain('aria-pressed="false" title="Show or hide the terminal (⌘J)"');
-    expect(render({ ...INITIAL_UI, terminal: true }, "toolbar")).toContain('aria-pressed="true" title="Show or hide');
+    expect(render({ ...INITIAL_UI, drawer: "terminal" }, "toolbar")).toContain('aria-pressed="true" title="Show or hide the terminal');
+    expect(html).toContain('aria-pressed="false" title="Show or hide the variables (⌘⇧I)"');
+    expect(render({ ...INITIAL_UI, drawer: "variables" }, "toolbar")).toContain('aria-pressed="true" title="Show or hide the variables');
     expect(html).toMatch(/<option value="agent" selected="">Ask Claude<\/option>/);
     expect(html).toMatch(/aria-label="Interrupt kernel"[^>]*disabled=""/); // the kernel is not busy
     expect(html).not.toMatch(/aria-label="Cut cell"[^>]*disabled=""/);
@@ -291,6 +293,7 @@ describe("commands", () => {
       globalKey(press("j", { mod: true })),
       globalKey(press("f", { mod: true })),
       globalKey(press("p", { mod: true, shift: true })),
+      globalKey(press("i", { mod: true, shift: true })),
     ];
     expect(produced.every((id) => id !== null && ids.has(id))).toBe(true);
     expect(ids.size).toBe(COMMANDS.length);

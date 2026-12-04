@@ -1,0 +1,152 @@
+/* variables.css: the Variables tab of the drawer. The kernel's variables, and one of them drawn. */
+
+.vars {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+}
+/* The same measures as the head of the terminal (terminal.css, loaded with the terminal only). */
+.vars-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 var(--s4) 0 var(--s5);
+  font-size: var(--t-sm);
+  color: var(--ink-3);
+}
+.vars-head .grow {
+  flex: 1;
+}
+/* One quiet line: no kernel, no variables, nothing chosen, or why the kernel cannot show it now. */
+.vars-line {
+  margin: 0;
+  padding: var(--s1) var(--s5);
+  font-size: var(--t-sm);
+  color: var(--ink-3);
+}
+.vars-body {
+  display: grid;
+  grid-template-columns: minmax(160px, 260px) minmax(0, 1fr);
+  min-height: 0;
+  border-top: 1px solid var(--line);
+}
+
+/* ---------- the list ---------- */
+.vars-list {
+  margin: 0;
+  padding: var(--s1) 0;
+  list-style: none;
+  overflow-y: auto;
+  border-right: 1px solid var(--line);
+}
+.vars-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: baseline;
+  column-gap: 8px;
+  width: 100%;
+  padding: 3px var(--s3) 3px var(--s5);
+  text-align: left;
+  font-family: var(--font-mono);
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+}
+.vars-item:hover {
+  background: var(--surface-1);
+  color: var(--ink-1);
+}
+.vars-item[aria-current="true"] {
+  background: var(--surface-2);
+  color: var(--ink-1);
+}
+.vars-item .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vars-item .kind,
+.vars-item .size {
+  font-size: var(--t-xs);
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+/* ---------- the drawing ---------- */
+.vars-detail {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+}
+.vars-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--s4);
+  padding: 0 var(--s4);
+  font-size: var(--t-xs);
+  color: var(--ink-3);
+}
+.vars-controls .group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  white-space: nowrap;
+}
+.vars-controls .icon-btn {
+  width: 24px;
+  height: 24px;
+}
+.vars-controls .icon-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.vars-controls .icon-btn:disabled:hover {
+  background: none;
+  color: var(--ink-3);
+}
+.vars-controls select {
+  height: 24px;
+  max-width: 200px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: var(--surface-1);
+  color: var(--ink-2);
+  font: inherit;
+  cursor: pointer;
+}
+.vars-drawing {
+  position: relative; /* for the probe */
+  min-width: 0;
+  padding: var(--s1) var(--s4) var(--s3);
+  overflow: auto;
+  scrollbar-gutter: stable; /* a scroll bar that comes and goes would change how many characters fit */
+  /* The drawing's grey is the theme's quiet ink: editor themes name six terminal colours only. */
+  --ansi-bright-black: var(--ink-3);
+}
+.vars-drawing .vars-line {
+  padding-left: 0;
+}
+.vars-drawing pre,
+.vars-probe {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-variant-ligatures: none;
+  white-space: pre;
+}
+.vars-drawing pre {
+  margin: 0;
+  line-height: normal; /* the font's own line height: the lines of a table's border meet */
+  color: var(--ink-1);
+  transition: opacity var(--m-1);
+}
+.vars-drawing.is-awaited pre {
+  opacity: 0.55;
+}
+.vars-probe {
+  position: absolute;
+  visibility: hidden;
+}

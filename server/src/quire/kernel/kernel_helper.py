@@ -11,6 +11,7 @@ Arms (see the end of the file): several sets of variables in the one kernel name
 
 import ast as _ast
 import inspect as _inspect
+import itertools as _itertools
 import json as _json
 import re as _re
 import reprlib as _reprlib
@@ -245,23 +246,30 @@ def _frame_detail(value, rows):
     return detail
 
 
-def _array_detail(value, items):
-    detail = {"dtype": _dtype(value)}
-    size = getattr(value, "size", None)
-    size = size() if callable(size) else size
+def _array_stats(value):
+    """The dtype, and min, max and mean when the values are numbers and few enough for that to be quick."""
+    stats = {"dtype": _dtype(value)}
     try:
-        if (
-            size is not None
-            and 0 < int(size) <= 1_000_000
-            and str(detail["dtype"]).startswith(("int", "float", "uint"))
-        ):
-            detail["min"], detail["max"], detail["mean"] = (
+        count = 1
+        for length in value.shape:  # not `size`: on a torch tensor that is a method that returns the shape
+            count *= int(length)
+        kind = str(stats["dtype"]).rsplit(".", 1)[-1]  # torch writes "torch.float32"
+        if 0 < count <= 1_000_000 and kind.startswith(("int", "float", "uint")):
+            stats["min"], stats["max"], stats["mean"] = (
                 _number(value.min()),
                 _number(value.max()),
                 _number(value.float().mean() if _module_root(value) == "torch" else value.mean()),
             )
-        elif size is not None and int(size) > 1_000_000:
-            detail["note"] = "more than 1,000,000 elements: statistics skipped"
+        elif count > 1_000_000:
+            stats["note"] = "more than 1,000,000 elements: statistics skipped"
+    except Exception as error:
+        stats["note"] = "no statistics: " + type(error).__name__
+    return stats
+
+
+def _array_detail(value, items):
+    detail = _array_stats(value)
+    try:
         flat = value.reshape(-1)[:items]
         detail["first"] = [_cell(v) for v in flat.tolist()]
     except Exception as error:
@@ -307,6 +315,160 @@ def inspect(name, rows=5, namespace=None):
     except Exception as error:
         detail["note"] = f"inspection stopped: {type(error).__name__}: {str(error)[:200]}"
     return _json.dumps(detail)
+
+
+# ---------------------------------------------------------------- view
+#
+# One page of a variable as plain data, for the Variables pane: the server draws it (see
+# quire.kernel.variable_view). Only a page of rows and a window of columns is read from the object, and
+# a sort orders one column, not the frame: a large frame costs little. Every value and every name is
+# cut to a fixed length.
+
+_VIEW_COLUMNS = 40  # columns of cells sent with one page: more than a wide pane shows
+_SORT_NAMES = 200  # column names sent for the "sort by" control
+_NAME_LENGTH = 80  # characters of a column name or a dtype that are sent: a frame is sorted by that part
+
+
+def _pages(total, page, size):
+    """(page, pages, start, stop): the page asked for, moved into range, and the items it holds."""
+    pages = max(1, -(-total // size))
+    page = min(max(int(page), 0), pages - 1)
+    return page, pages, page * size, min(total, (page + 1) * size)
+
+
+def _is_series(value):
+    return _module_root(value) == "pandas" and type(value).__name__ == "Series"
+
+
+def _sorted_rows(frame, position, descending, start, stop):
+    """The positions of the rows of one page when the frame is ordered by one of its columns."""
+    if _module_root(frame) == "pandas":
+        keys = frame.iloc[:, position].reset_index(drop=True)
+        return keys.sort_values(ascending=not descending, kind="stable").index[start:stop].tolist()
+    order = frame.to_series(position).arg_sort(descending=bool(descending))
+    return order.slice(start, stop - start).to_list()
+
+
+def _frame_view(value, page, size, offset, sort, descending):
+    """A page of a pandas or polars frame. A pandas Series is shown as a frame of one column."""
+    frame = value.to_frame() if _is_series(value) else value  # no copy: a column over the same values
+    rows = int(frame.shape[0])
+    offset = max(int(offset), 0)
+    pairs, total = _columns(frame, max(_SORT_NAMES, offset + _VIEW_COLUMNS))
+    pairs = [(name[:_NAME_LENGTH], dtype[:_NAME_LENGTH]) for name, dtype in pairs]
+    names = [name for name, _ in pairs]
+    offset = min(offset, max(total - 1, 0))
+    window = pairs[offset : offset + _VIEW_COLUMNS]
+    page, pages, start, stop = _pages(rows, page, size)
+    shown = {
+        "view": "frame",
+        "rows": rows,
+        "column_count": total,
+        "page": page,
+        "pages": pages,
+        "first": start,
+        "offset": offset,
+        "columns": [{"name": name, "dtype": dtype} for name, dtype in window],
+        "sortable": names[:_SORT_NAMES],
+        "sort": None,
+        "descending": bool(descending),
+    }
+    order = None  # the row positions of the page, when the frame is sorted
+    if sort is not None and rows:
+        try:
+            order = _sorted_rows(frame, names.index(sort), descending, start, stop)
+            shown["sort"] = sort
+        except Exception as error:  # no such column, or values that cannot be ordered
+            shown["note"] = f"not sorted by {sort}: {type(error).__name__}"
+    if _module_root(frame) == "pandas":
+        part = frame.iloc[slice(start, stop) if order is None else order, offset : offset + len(window)]
+        named = ", ".join(str(name) for name in frame.index.names if name is not None)
+        shown["index_name"] = named[:_NAME_LENGTH] or None
+        shown["index"] = [_cell(label) for label in part.index.tolist()]
+        columns = [part.iloc[:, position].tolist() for position in range(len(window))]
+    else:
+        part = frame.slice(start, stop - start) if order is None else frame[order]
+        shown["index_name"] = None
+        shown["index"] = list(range(start, stop)) if order is None else order
+        columns = [part.to_series(offset + position).to_list() for position in range(len(window))]
+    shown["cells"] = [[_cell(column[row]) for column in columns] for row in range(len(shown["index"]))]
+    return shown
+
+
+def _listed(part):
+    """The values as (nested) lists: numpy and torch say tolist(), polars says to_list()."""
+    return part.tolist() if hasattr(part, "tolist") else part.to_list()
+
+
+def _array_view(value, page, size, offset):
+    """A corner of an array or a tensor: rows and columns of its last two axes, at the start of the others."""
+    shape = [int(length) for length in value.shape]
+    rows = shape[-2] if len(shape) > 1 else shape[0] if shape else 1
+    total = shape[-1] if len(shape) > 1 else 1
+    page, pages, start, stop = _pages(rows, page, size)
+    offset = min(max(int(offset), 0), max(total - 1, 0))
+    end = min(total, offset + _VIEW_COLUMNS)
+    shown = _array_stats(value)
+    shown.update(view="array", rows=rows, column_count=total, page=page, pages=pages, first=start)
+    shown.update(offset=offset, index_name=None, index=list(range(start, stop)))
+    shown.update(sortable=[], sort=None, descending=False)
+    if len(shape) > 1:
+        lead = (0,) * (len(shape) - 2)
+        values = _listed(value[(*lead, slice(start, stop), slice(offset, end))])
+        shown["columns"] = [{"name": str(position), "dtype": None} for position in range(offset, end)]
+        if lead:
+            shown["slice"] = "[" + ", ".join(["0"] * len(lead) + [":", ":"]) + "]"
+    else:
+        values = [[item] for item in _listed(value[start:stop])] if shape else [[_listed(value)]]
+        shown["columns"] = [{"name": "", "dtype": None}]
+    shown["cells"] = [[_cell(item) for item in row] for row in values]
+    return shown
+
+
+def _items_view(value, page, size):
+    """A page of the items of a dict, list, tuple or set: key or position, type, and a short value."""
+    page, pages, start, stop = _pages(len(value), page, size)
+    if isinstance(value, dict):
+        pairs = _itertools.islice(value.items(), start, stop)
+    elif isinstance(value, (list, tuple)):
+        pairs = enumerate(value[start:stop], start)
+    else:
+        pairs = enumerate(_itertools.islice(value, start, stop), start)
+    items = [{"key": _cell(key), "type": type(item).__name__, "value": _summary(item)} for key, item in pairs]
+    return {
+        "view": "items",
+        "rows": len(value),
+        "page": page,
+        "pages": pages,
+        "first": start,
+        "keyed": isinstance(value, dict),
+        "items": items,
+    }
+
+
+def view(name, page=0, size=50, offset=0, sort=None, descending=False, namespace=None):
+    """One page of a variable, as data to draw: rows of a frame, a corner of an array, items of a container.
+
+    `offset` is the first column sent and `sort` names the column a frame is ordered by. Any other
+    variable comes back as `inspect()` describes it.
+    """
+    namespace = _namespace(namespace)
+    if name not in namespace:
+        return _json.dumps({"error": f"no variable named {name!r}"})
+    value = namespace[name]
+    shown = _describe(name, value)
+    try:
+        if _is_series(value) or (_columns(value, 1)[0] is not None and not _is_lazy(value)):
+            shown.update(_frame_view(value, page, size, offset, sort, descending))
+        elif _is_array_like(value) and shown["shape"] is not None:
+            shown.update(_array_view(value, page, size, offset))
+        elif isinstance(value, (dict, list, tuple, set, frozenset)):
+            shown.update(_items_view(value, page, size))
+        else:
+            return inspect(name, namespace=namespace)
+    except Exception as error:
+        shown["note"] = f"the view stopped: {type(error).__name__}: {str(error)[:200]}"
+    return _json.dumps(shown)
 
 
 def scratch(code):
