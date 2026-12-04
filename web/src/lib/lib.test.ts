@@ -2,6 +2,10 @@ import { describe, expect, it } from "vitest";
 import { commandKey, globalKey } from "../notebook/keyboard";
 import { asText, pickMime, planHtml } from "../outputs/mime";
 import { diffLines } from "./diff";
+import { PLOTLY, pickMime as pick } from "../outputs/mime";
+import { isFigure, plotlyBody } from "../outputs/PlotlyOutput";
+import { mermaidBody } from "./MermaidDiagram";
+import { inlineScript, scriptJson } from "./SandboxFrame";
 import { type Draft, readAttachment } from "./attachments";
 import { formatBytes, formatSeconds, formatTokens } from "./format";
 import { findMentions, splitMentions } from "./mentions";
@@ -141,5 +145,33 @@ describe("attachments", () => {
       "3 MB",
       "1.5 MB",
     ]);
+  });
+});
+
+describe("library frames", () => {
+  const LIB = inlineScript("window.lib = 1;");
+
+  it("picks the Plotly figure over the HTML that plotly also sends", () => {
+    expect(pick({ "text/html": "<div>", [PLOTLY]: { data: [] }, "text/plain": "Figure()" })).toBe(PLOTLY);
+    expect([isFigure({ data: [] }), isFigure({ layout: {} }), isFigure([]), isFigure("x")]).toEqual([true, false, false, false]);
+  });
+
+  it("draws a figure at its own height, and nothing in it can close the script tag", () => {
+    const body = plotlyBody({ data: [{ type: "bar", name: "</script><script>alert(1)" }], layout: { height: 300 } }, LIB);
+    expect(body).toContain('<div id="plot" style="height: 300px">');
+    expect(body).toContain(LIB);
+    expect(body).toContain("\\u003c/script>\\u003cscript>alert(1)");
+    expect(body.split("</script>")).toHaveLength(3); // the library tag and the drawing script, no third one
+    expect(plotlyBody({ data: [] }, LIB)).toContain("height: 450px");
+    expect(scriptJson({ a: "<b>" })).toBe('{"a":"\\u003cb>"}');
+    expect(() => inlineScript('document.write("</script>")')).toThrow("cannot be put in an inline script");
+  });
+
+  it("hands mermaid the source as text, in strict mode, with the page's theme", () => {
+    const body = mermaidBody("graph TD\n  A[<img src=x>] --> B", LIB, "dark");
+    expect(body).toContain('<pre class="mermaid">graph TD\n  A[&lt;img src=x&gt;] --&gt; B</pre>');
+    expect(body).toContain('"securityLevel":"strict"');
+    expect(body).toContain('"theme":"dark"');
+    expect(mermaidBody("graph TD", LIB, "light")).toContain('"theme":"default"');
   });
 });

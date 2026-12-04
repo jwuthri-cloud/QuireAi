@@ -101,6 +101,13 @@ Haiku). Changing the model keeps the conversation.
 Images (PNG, JPEG, GIF, WebP) and text files can go with a panel message: paperclip, paste, or drop.
 At most 5 files, 5 MB each, 10 MB total; long text files are cut. Quire does not keep the files.
 
+### Outputs
+
+Text, tables, images (PNG, JPEG, SVG), LaTeX and HTML render as in Jupyter. Plotly figures (`fig.show()`)
+are interactive, and a ```` ```mermaid ```` block in a text cell or in an answer from Claude becomes a
+diagram. HTML with scripts, Plotly and Mermaid each run in a sandboxed frame: a notebook from disk is not
+trusted, and what it draws cannot reach the page or the API.
+
 ### Chats
 
 A notebook can have many chats. The panel header names the open one; its menu reopens earlier ones with

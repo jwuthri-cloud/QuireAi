@@ -5,7 +5,8 @@ import { Markdown } from "../lib/Markdown";
 import type { DisplayOutput, ErrorOutput, Output } from "../protocol/types";
 import { TextBlock } from "./AnsiText";
 import { HtmlOutput } from "./HtmlOutput";
-import { asText, pickMime } from "./mime";
+import { PlotlyOutput, isFigure } from "./PlotlyOutput";
+import { PLOTLY, asText, pickMime } from "./mime";
 
 /** A notebook from disk can hold anything: an output whose viewer fails shows a notice, the page lives on. */
 class OutputBoundary extends Component<{ children: ReactNode }, { error: string | null }> {
@@ -45,6 +46,9 @@ function Display({ output }: { output: DisplayOutput }) {
   if (mime === null) return <Note>No viewer for this output ({Object.keys(output.data).join(", ") || "empty"}).</Note>;
   const value = output.data[mime];
   if (mime === "application/json") return <TextBlock className="out-stream" text={JSON.stringify(value, null, 2)} />;
+  if (mime === PLOTLY) {
+    return isFigure(value) ? <PlotlyOutput figure={value} /> : <Note>This output is malformed: not a Plotly figure.</Note>;
+  }
   const text = asText(value);
   if (text === null) return <Note>This output is malformed: {mime} must be text.</Note>;
   switch (mime) {
