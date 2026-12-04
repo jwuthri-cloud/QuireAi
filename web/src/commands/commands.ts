@@ -1,6 +1,6 @@
 /** Every action of the notebook, by id. The keyboard, the palette and the buttons all go through here. */
 
-import { toggleTheme } from "../lib/theme";
+import { THEMES, nextTheme, setTheme } from "../lib/theme";
 import type { UiActions, UiState } from "../notebook/ui";
 import type { Cell, CellKind } from "../protocol/types";
 import type { NotebookClient } from "../sync/client";
@@ -155,7 +155,8 @@ export const COMMANDS: readonly Command[] = [
   { id: "claude.mode-ask", title: "Claude may: edit and run after asking", run: (ctx) => ctx.client.setMode("ask") },
   { id: "claude.mode-auto", title: "Claude may: edit and run without asking", run: (ctx) => ctx.client.setMode("auto") },
   { id: "view.panel", title: "Show or hide the Claude panel", run: (ctx) => ctx.setPanel(!ctx.ui.panel) },
-  { id: "view.theme", title: "Switch between dark and light", run: () => toggleTheme() },
+  { id: "view.theme", title: "Switch to the next theme", run: () => nextTheme() },
+  ...THEMES.map((theme) => ({ id: `theme.${theme.id}`, title: `Theme: ${theme.name}`, run: () => setTheme(theme.id) })),
   { id: "view.palette", title: "Show all commands", keys: "⌘⇧P", run: (ctx) => ctx.actions.setPalette(true) },
 ];
 

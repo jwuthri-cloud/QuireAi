@@ -108,6 +108,14 @@ are interactive, and a ```` ```mermaid ```` block in a text cell or in an answer
 diagram. HTML with scripts, Plotly and Mermaid each run in a sandboxed frame: a notebook from disk is not
 trusted, and what it draws cannot reach the page or the API.
 
+### Themes
+
+The palette button in the top bar lists the themes; the command palette has them too ("Theme: ..."). Two
+are Quire's own (Ink, Paper). The others follow code editor themes: Monokai and Mariana (Sublime Text),
+Dark+ and Light+ (VS Code), One Dark, Dracula, Nord, Solarized Dark, Solarized Light and GitHub Light.
+They colour code as those editors do: keywords, `def`/`class`, constants, names of functions and classes,
+variables and operators each get their own colour. The choice is kept in the browser.
+
 ### Chats
 
 A notebook can have many chats. The panel header names the open one; its menu reopens earlier ones with

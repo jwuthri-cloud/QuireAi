@@ -6,6 +6,8 @@ const SERVER = "http://127.0.0.1:8765";
 
 export default defineConfig({
   plugins: [react()],
+  // The theme test reads the style sheets as text; by default vitest hands tests an empty string for CSS.
+  test: { css: true },
   server: {
     host: "127.0.0.1",
     port: 5173,

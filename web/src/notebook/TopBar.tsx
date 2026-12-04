@@ -1,7 +1,7 @@
 /** Top bar: where you are, saved state, the kernel, theme. */
 
-import { Moon, PanelRight, Sun } from "lucide-react";
-import { toggleTheme, useTheme } from "../lib/theme";
+import { PanelRight } from "lucide-react";
+import { ThemeMenu } from "../lib/ThemeMenu";
 import type { KernelInfo } from "../protocol/types";
 import type { Connection } from "../sync/client";
 import type { NotebookState } from "../sync/reducer";
@@ -46,7 +46,6 @@ interface TopBarProps {
 
 export function TopBar({ state, connection, ui }: TopBarProps) {
   const actions = useUiActions();
-  const theme = useTheme();
   const cut = state.path.lastIndexOf("/");
   const folder = cut === -1 ? "" : state.path.slice(0, cut);
   return (
@@ -63,9 +62,7 @@ export function TopBar({ state, connection, ui }: TopBarProps) {
       </div>
       <span className="spacer" />
       <KernelPill kernel={state.runtime.kernel} />
-      <button className="icon-btn" aria-label="Switch theme" onClick={toggleTheme}>
-        {theme === "dark" ? <Sun /> : <Moon />}
-      </button>
+      <ThemeMenu />
       <button
         className="icon-btn"
         aria-label={ui.panel ? "Hide the Claude panel" : "Show the Claude panel"}

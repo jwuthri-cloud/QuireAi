@@ -2,7 +2,7 @@
 
 import { type FormEvent, useEffect, useState } from "react";
 import { formatAgo } from "../lib/format";
-import { toggleTheme } from "../lib/theme";
+import { ThemeMenu } from "../lib/ThemeMenu";
 import type { FileList } from "../protocol/types";
 
 type Load =
@@ -83,9 +83,7 @@ export function StartPage() {
     <div className="start">
       <header className="start-head">
         <span className="wordmark">Quire</span>
-        <button className="btn btn--ghost btn--sm" onClick={toggleTheme}>
-          Switch theme
-        </button>
+        <ThemeMenu />
       </header>
       {load.status === "loading" && <p className="start-note">Looking for notebooks…</p>}
       {load.status === "login" && (

@@ -1,0 +1,402 @@
+/* themes.css — colour themes that follow well-known code editor themes.
+   Each theme sets a small palette: grounds, four inks, accent, state colours, syntax and terminal colours.
+   The block at the end derives the rest (surfaces, lines, soft tints) from that palette.
+   Syntax and terminal colours are the editor theme's own. The inks are tuned so that interface text
+   stays readable (tested in lib.test.ts), so some are not the theme's exact foreground. */
+
+/* ---------- Sublime Text ---------- */
+[data-theme="monokai"] {
+  color-scheme: dark;
+  --bg: #272822;
+  --bg-2: #1e1f1c;
+  --raise: #34352f;
+  --shadow: rgba(0, 0, 0, 0.6);
+  --plot-ground: #fff;
+  --ink-1: #f8f8f2;
+  --ink-2: #cfcfc2;
+  --ink-3: #a6a28c;
+  --ink-4: #75715e;
+  --accent: #fd971f;
+  --accent-ink: #fd971f;
+  --on-accent: #272822;
+  --live: #a6e22e;
+  --warn: #e6db74;
+  --bad: #f92672;
+  --focus: #66d9ef;
+  --syn-keyword: #f92672;
+  --syn-storage: #66d9ef;
+  --syn-const: #ae81ff;
+  --syn-string: #e6db74;
+  --syn-number: #ae81ff;
+  --syn-func: #a6e22e;
+  --syn-type: #a6e22e;
+  --syn-var: #f8f8f2;
+  --syn-op: #f92672;
+  --syn-comment: #88846f;
+  --ansi-red: #f92672;
+  --ansi-green: #a6e22e;
+  --ansi-yellow: #e6db74;
+  --ansi-blue: #66d9ef;
+  --ansi-magenta: #ae81ff;
+  --ansi-cyan: #a1efe4;
+}
+
+[data-theme="mariana"] {
+  color-scheme: dark;
+  --bg: #303841;
+  --bg-2: #272d35;
+  --raise: #3b4550;
+  --shadow: rgba(0, 0, 0, 0.5);
+  --plot-ground: #fff;
+  --ink-1: #d8dee9;
+  --ink-2: #bcc4d2;
+  --ink-3: #a6acb9;
+  --ink-4: #647382;
+  --accent: #f9ae58;
+  --accent-ink: #f9ae58;
+  --on-accent: #1f252b;
+  --live: #99c794;
+  --warn: #fac761;
+  --bad: #ec5f66;
+  --focus: #6699cc;
+  --syn-keyword: #c695c6;
+  --syn-storage: #c695c6;
+  --syn-const: #ec5f66;
+  --syn-string: #99c794;
+  --syn-number: #f9ae58;
+  --syn-func: #6699cc;
+  --syn-type: #fac761;
+  --syn-var: #d8dee9;
+  --syn-op: #f97b58;
+  --syn-comment: #a6acb9;
+  --ansi-red: #ec5f66;
+  --ansi-green: #99c794;
+  --ansi-yellow: #fac761;
+  --ansi-blue: #6699cc;
+  --ansi-magenta: #c695c6;
+  --ansi-cyan: #5fb4b4;
+}
+
+/* ---------- Visual Studio Code ---------- */
+[data-theme="dark-plus"] {
+  color-scheme: dark;
+  --bg: #1e1e1e;
+  --bg-2: #252526;
+  --raise: #2d2d30;
+  --shadow: rgba(0, 0, 0, 0.65);
+  --plot-ground: #fff;
+  --ink-1: #d4d4d4;
+  --ink-2: #c0c0c0;
+  --ink-3: #9d9d9d;
+  --ink-4: #6e6e6e;
+  --accent: #3794ff;
+  --accent-ink: #6cb6ff;
+  --on-accent: #04121f;
+  --live: #89d185;
+  --warn: #cca700;
+  --bad: #f48771;
+  --focus: #75beff;
+  --syn-keyword: #c586c0;
+  --syn-storage: #569cd6;
+  --syn-const: #569cd6;
+  --syn-string: #ce9178;
+  --syn-number: #b5cea8;
+  --syn-func: #dcdcaa;
+  --syn-type: #4ec9b0;
+  --syn-var: #9cdcfe;
+  --syn-op: #d4d4d4;
+  --syn-comment: #6a9955;
+  --ansi-red: #f14c4c;
+  --ansi-green: #23d18b;
+  --ansi-yellow: #e5e510;
+  --ansi-blue: #3b8eea;
+  --ansi-magenta: #d670d6;
+  --ansi-cyan: #29b8db;
+}
+
+[data-theme="light-plus"] {
+  color-scheme: light;
+  --bg: #ffffff;
+  --bg-2: #f3f3f3;
+  --raise: #ffffff;
+  --shadow: rgba(40, 40, 40, 0.22);
+  --plot-ground: transparent;
+  --ink-1: #1e1e1e;
+  --ink-2: #454545;
+  --ink-3: #616161;
+  --ink-4: #a0a0a0;
+  --accent: #005fb8;
+  --accent-ink: #005fb8;
+  --on-accent: #ffffff;
+  --live: #1a7f37;
+  --warn: #8a6100;
+  --bad: #cd3131;
+  --focus: #0090f1;
+  --syn-keyword: #af00db;
+  --syn-storage: #0000ff;
+  --syn-const: #0000ff;
+  --syn-string: #a31515;
+  --syn-number: #098658;
+  --syn-func: #795e26;
+  --syn-type: #267f99;
+  --syn-var: #001080;
+  --syn-op: #1e1e1e;
+  --syn-comment: #008000;
+  --ansi-red: #cd3131;
+  --ansi-green: #107c10;
+  --ansi-yellow: #7a6f00;
+  --ansi-blue: #0451a5;
+  --ansi-magenta: #bc05bc;
+  --ansi-cyan: #0b7d99;
+}
+
+/* ---------- widely used in both editors ---------- */
+[data-theme="one-dark"] {
+  color-scheme: dark;
+  --bg: #282c34;
+  --bg-2: #21252b;
+  --raise: #2f343d;
+  --shadow: rgba(0, 0, 0, 0.55);
+  --plot-ground: #fff;
+  --ink-1: #abb2bf;
+  --ink-2: #9da5b4;
+  --ink-3: #9099a8;
+  --ink-4: #5c6370;
+  --accent: #61afef;
+  --accent-ink: #7bbdf5;
+  --on-accent: #10161f;
+  --live: #98c379;
+  --warn: #e5c07b;
+  --bad: #e06c75;
+  --focus: #528bff;
+  --syn-keyword: #c678dd;
+  --syn-storage: #c678dd;
+  --syn-const: #d19a66;
+  --syn-string: #98c379;
+  --syn-number: #d19a66;
+  --syn-func: #61afef;
+  --syn-type: #e5c07b;
+  --syn-var: #e06c75;
+  --syn-op: #56b6c2;
+  --syn-comment: #7f848e;
+  --ansi-red: #e06c75;
+  --ansi-green: #98c379;
+  --ansi-yellow: #e5c07b;
+  --ansi-blue: #61afef;
+  --ansi-magenta: #c678dd;
+  --ansi-cyan: #56b6c2;
+}
+
+[data-theme="dracula"] {
+  color-scheme: dark;
+  --bg: #282a36;
+  --bg-2: #21222c;
+  --raise: #343746;
+  --shadow: rgba(0, 0, 0, 0.6);
+  --plot-ground: #fff;
+  --ink-1: #f8f8f2;
+  --ink-2: #cfd0dc;
+  --ink-3: #a4a9c4;
+  --ink-4: #6272a4;
+  --accent: #bd93f9;
+  --accent-ink: #cfb0ff;
+  --on-accent: #1b1b26;
+  --live: #50fa7b;
+  --warn: #f1fa8c;
+  --bad: #ff5555;
+  --focus: #8be9fd;
+  --syn-keyword: #ff79c6;
+  --syn-storage: #ff79c6;
+  --syn-const: #bd93f9;
+  --syn-string: #f1fa8c;
+  --syn-number: #bd93f9;
+  --syn-func: #50fa7b;
+  --syn-type: #8be9fd;
+  --syn-var: #f8f8f2;
+  --syn-op: #ff79c6;
+  --syn-comment: #6272a4;
+  --ansi-red: #ff5555;
+  --ansi-green: #50fa7b;
+  --ansi-yellow: #f1fa8c;
+  --ansi-blue: #bd93f9;
+  --ansi-magenta: #ff79c6;
+  --ansi-cyan: #8be9fd;
+}
+
+[data-theme="nord"] {
+  color-scheme: dark;
+  --bg: #2e3440;
+  --bg-2: #292e39;
+  --raise: #3b4252;
+  --shadow: rgba(0, 0, 0, 0.5);
+  --plot-ground: #fff;
+  --ink-1: #d8dee9;
+  --ink-2: #c2c9d6;
+  --ink-3: #a3adbf;
+  --ink-4: #616e88;
+  --accent: #88c0d0;
+  --accent-ink: #88c0d0;
+  --on-accent: #1d2330;
+  --live: #a3be8c;
+  --warn: #ebcb8b;
+  --bad: #d9737d;
+  --focus: #81a1c1;
+  --syn-keyword: #81a1c1;
+  --syn-storage: #81a1c1;
+  --syn-const: #81a1c1;
+  --syn-string: #a3be8c;
+  --syn-number: #b48ead;
+  --syn-func: #88c0d0;
+  --syn-type: #8fbcbb;
+  --syn-var: #d8dee9;
+  --syn-op: #81a1c1;
+  --syn-comment: #7b88a1;
+  --ansi-red: #bf616a;
+  --ansi-green: #a3be8c;
+  --ansi-yellow: #ebcb8b;
+  --ansi-blue: #81a1c1;
+  --ansi-magenta: #b48ead;
+  --ansi-cyan: #88c0d0;
+}
+
+[data-theme="solarized-dark"] {
+  color-scheme: dark;
+  --bg: #002b36;
+  --bg-2: #00212b;
+  --raise: #073642;
+  --shadow: rgba(0, 0, 0, 0.55);
+  --plot-ground: #fff;
+  --ink-1: #c8d3d3;
+  --ink-2: #93a1a1;
+  --ink-3: #839496;
+  --ink-4: #586e75;
+  --accent: #268bd2;
+  --accent-ink: #4ba3e3;
+  --on-accent: #00141a;
+  --live: #859900;
+  --warn: #b58900;
+  --bad: #dc322f;
+  --focus: #2aa198;
+  --syn-keyword: #859900;
+  --syn-storage: #859900;
+  --syn-const: #cb4b16;
+  --syn-string: #2aa198;
+  --syn-number: #d33682;
+  --syn-func: #268bd2;
+  --syn-type: #b58900;
+  --syn-var: #839496;
+  --syn-op: #859900;
+  --syn-comment: #586e75;
+  --ansi-red: #dc322f;
+  --ansi-green: #859900;
+  --ansi-yellow: #b58900;
+  --ansi-blue: #268bd2;
+  --ansi-magenta: #d33682;
+  --ansi-cyan: #2aa198;
+}
+
+[data-theme="solarized-light"] {
+  color-scheme: light;
+  --bg: #fdf6e3;
+  --bg-2: #f5efdc;
+  --raise: #fffbee;
+  --shadow: rgba(80, 70, 40, 0.22);
+  --plot-ground: transparent;
+  --ink-1: #2f4850;
+  --ink-2: #4c636b;
+  --ink-3: #586e75;
+  --ink-4: #93a1a1;
+  --accent: #1e6fa8; /* a darker step of the blue: text sits on it */
+  --accent-ink: #185e8e;
+  --on-accent: #fdf6e3;
+  --live: #5f7300;
+  --warn: #946f00;
+  --bad: #c02b27;
+  --focus: #268bd2;
+  --syn-keyword: #859900;
+  --syn-storage: #859900;
+  --syn-const: #cb4b16;
+  --syn-string: #2aa198;
+  --syn-number: #d33682;
+  --syn-func: #268bd2;
+  --syn-type: #b58900;
+  --syn-var: #657b83;
+  --syn-op: #859900;
+  --syn-comment: #93a1a1;
+  --ansi-red: #dc322f;
+  --ansi-green: #859900;
+  --ansi-yellow: #b58900;
+  --ansi-blue: #268bd2;
+  --ansi-magenta: #d33682;
+  --ansi-cyan: #2aa198;
+}
+
+[data-theme="github-light"] {
+  color-scheme: light;
+  --bg: #ffffff;
+  --bg-2: #f6f8fa;
+  --raise: #ffffff;
+  --shadow: rgba(31, 35, 40, 0.2);
+  --plot-ground: transparent;
+  --ink-1: #1f2328;
+  --ink-2: #424a53;
+  --ink-3: #59636e;
+  --ink-4: #8c959f;
+  --accent: #0969da;
+  --accent-ink: #0550ae;
+  --on-accent: #ffffff;
+  --live: #1a7f37;
+  --warn: #9a6700;
+  --bad: #cf222e;
+  --focus: #0969da;
+  --syn-keyword: #cf222e;
+  --syn-storage: #cf222e;
+  --syn-const: #0550ae;
+  --syn-string: #0a3069;
+  --syn-number: #0550ae;
+  --syn-func: #8250df;
+  --syn-type: #953800;
+  --syn-var: #1f2328;
+  --syn-op: #cf222e;
+  --syn-comment: #6e7781;
+  --ansi-red: #cf222e;
+  --ansi-green: #116329;
+  --ansi-yellow: #7d4e00;
+  --ansi-blue: #0969da;
+  --ansi-magenta: #8250df;
+  --ansi-cyan: #1b7c83;
+}
+
+/* ---------- derived, for every theme above ----------
+   These names are set only here, never in a theme block: this selector is more specific than those. */
+[data-theme]:not([data-theme="dark"]):not([data-theme="light"]) {
+  --raise-shadow: inset 0 0 0 1px var(--line), 0 18px 48px -16px var(--shadow);
+  --surface-1: color-mix(in srgb, var(--ink-1) 4%, transparent);
+  --surface-2: color-mix(in srgb, var(--ink-1) 7%, transparent);
+  --surface-3: color-mix(in srgb, var(--ink-1) 11%, transparent);
+  --line: color-mix(in srgb, var(--ink-1) 10%, transparent);
+  --line-2: color-mix(in srgb, var(--ink-1) 17%, transparent);
+
+  --accent-soft: color-mix(in srgb, var(--accent) 13%, transparent);
+  --accent-line: color-mix(in srgb, var(--accent) 40%, transparent);
+  --live-soft: color-mix(in srgb, var(--live) 13%, transparent);
+  --warn-soft: color-mix(in srgb, var(--warn) 13%, transparent);
+  --bad-soft: color-mix(in srgb, var(--bad) 12%, transparent);
+  --focus-line: color-mix(in srgb, var(--focus) 55%, transparent);
+  --diff-add: color-mix(in srgb, var(--live) 11%, transparent);
+  --diff-del: color-mix(in srgb, var(--bad) 11%, transparent);
+
+  --series-1: var(--syn-func);
+  --series-2: var(--accent);
+
+  --ansi-black: var(--ink-4);
+  --ansi-white: var(--ink-2);
+  --ansi-bright-black: var(--ink-3);
+  --ansi-bright-white: var(--ink-1);
+  --ansi-bright-red: color-mix(in srgb, var(--ansi-red) 78%, var(--ink-1));
+  --ansi-bright-green: color-mix(in srgb, var(--ansi-green) 78%, var(--ink-1));
+  --ansi-bright-yellow: color-mix(in srgb, var(--ansi-yellow) 78%, var(--ink-1));
+  --ansi-bright-blue: color-mix(in srgb, var(--ansi-blue) 78%, var(--ink-1));
+  --ansi-bright-magenta: color-mix(in srgb, var(--ansi-magenta) 78%, var(--ink-1));
+  --ansi-bright-cyan: color-mix(in srgb, var(--ansi-cyan) 78%, var(--ink-1));
+}

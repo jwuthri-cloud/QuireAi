@@ -274,6 +274,22 @@
 .tok-f {
   color: var(--syn-func);
 }
+/* Finer kinds: a theme that names no colour for one keeps the colour it had before these existed. */
+.tok-d {
+  color: var(--syn-storage, var(--syn-keyword));
+}
+.tok-a {
+  color: var(--syn-const, var(--syn-keyword));
+}
+.tok-t {
+  color: var(--syn-type, var(--syn-func));
+}
+.tok-v {
+  color: var(--syn-var, inherit);
+}
+.tok-o {
+  color: var(--syn-op, inherit);
+}
 .tok-c {
   color: var(--syn-comment);
   font-style: italic;

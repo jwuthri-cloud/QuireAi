@@ -60,6 +60,7 @@
 :root,
 [data-theme="dark"] {
   color-scheme: dark;
+  --plot-ground: #fff; /* plots are usually drawn on white: give them a ground in a dark theme */
   --bg: #131210;
   --bg-2: #181715;
   --raise: #1f1d1a;
@@ -127,6 +128,7 @@
 /* ===================== PAPER (light) ===================== */
 [data-theme="light"] {
   color-scheme: light;
+  --plot-ground: transparent;
   --bg: #f7f4ee;
   --bg-2: #f1ede5;
   --raise: #fdfbf7;

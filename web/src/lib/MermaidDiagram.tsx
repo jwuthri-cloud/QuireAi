@@ -5,7 +5,7 @@
 import mermaidUrl from "mermaid/dist/mermaid.min.js?url";
 import { useEffect, useMemo, useState } from "react";
 import { SandboxFrame, scriptJson, useInlineLibrary } from "./SandboxFrame";
-import { type Theme, useTheme } from "./theme";
+import { type Scheme, useTheme } from "./theme";
 
 const SETTLE_MS = 400; // draw once the source has stopped changing for this long
 
@@ -14,8 +14,8 @@ function escapeHtml(text: string): string {
 }
 
 /** The frame body that draws a diagram, or shows the source and the reason when mermaid cannot read it. */
-export function mermaidBody(code: string, script: string, theme: Theme): string {
-  const options = { startOnLoad: false, securityLevel: "strict", theme: theme === "dark" ? "dark" : "default" };
+export function mermaidBody(code: string, script: string, scheme: Scheme): string {
+  const options = { startOnLoad: false, securityLevel: "strict", theme: scheme === "dark" ? "dark" : "default" };
   return `<style>
   .mermaid { margin: 0; font: inherit; white-space: pre-wrap; }
   .mermaid svg { max-width: 100%; height: auto; }
@@ -47,9 +47,9 @@ function Source({ code, note }: { code: string; note?: string }) {
 }
 
 function DrawnDiagram({ code }: { code: string }) {
-  const theme = useTheme();
+  const { scheme } = useTheme();
   const { script, error } = useInlineLibrary(mermaidUrl);
-  const html = useMemo(() => (script === null ? null : mermaidBody(code, script, theme)), [code, script, theme]);
+  const html = useMemo(() => (script === null ? null : mermaidBody(code, script, scheme)), [code, script, scheme]);
   if (error !== null) return <Source code={code} note={`Mermaid could not be loaded: ${error}`} />;
   if (html === null) return <Source code={code} />;
   return <SandboxFrame html={html} title="Mermaid diagram" />;
