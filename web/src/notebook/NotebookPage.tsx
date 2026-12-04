@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import { Palette } from "../commands/Palette";
 import { PromptEditor } from "../panel/PromptEditor";
 import { execute } from "../commands/commands";
@@ -174,9 +175,10 @@ export function NotebookPage({ path }: { path: string }) {
             setTimeout(() => composer.current?.focus(), 0);
           },
           openFind() {
-            dispatch({ type: "find", open: true });
-            // The bar may not be on the page yet: focus once it is.
-            setTimeout(() => find.current?.focus(), 0);
+            // At once, not on the next tick: a letter typed right after the shortcut must go into the
+            // bar, not to the notebook, where it would be a command (x cuts the cell).
+            flushSync(() => dispatch({ type: "find", open: true }));
+            find.current?.focus();
           },
         });
       },
