@@ -2,6 +2,7 @@
 
 import { createContext, useContext } from "react";
 import type { Point } from "../editor/CodeEditor";
+import type { Tabs } from "./arms";
 
 export type Mode = "command" | "edit";
 
@@ -18,6 +19,8 @@ export interface UiState {
   terminal: boolean;
   /** The turn whose context packet the panel shows open. */
   inspector: string | null;
+  /** The open tab of each block of arms. */
+  tabs: Tabs;
 }
 
 export type UiEvent =
@@ -29,7 +32,8 @@ export type UiEvent =
   | { type: "prompt"; open: boolean }
   | { type: "panel"; open: boolean }
   | { type: "terminal"; open: boolean }
-  | { type: "inspect"; turn: string | null };
+  | { type: "inspect"; turn: string | null }
+  | { type: "tab"; group: string; arm: string };
 
 export const INITIAL_UI: UiState = {
   selected: null,
@@ -40,6 +44,7 @@ export const INITIAL_UI: UiState = {
   panel: true,
   terminal: false,
   inspector: null,
+  tabs: {},
 };
 
 export function reduceUi(state: UiState, event: UiEvent): UiState {
@@ -66,6 +71,8 @@ export function reduceUi(state: UiState, event: UiEvent): UiState {
       return { ...state, terminal: event.open };
     case "inspect":
       return { ...state, inspector: event.turn, panel: event.turn === null ? state.panel : true };
+    case "tab":
+      return { ...state, tabs: { ...state.tabs, [event.group]: event.arm } };
   }
 }
 
@@ -78,6 +85,8 @@ export interface UiActions {
   inspect(turn: string | null): void;
   setPalette(open: boolean): void;
   setPromptEditor(open: boolean): void;
+  /** Opens the tab of one arm in its block. */
+  showTab(group: string, arm: string): void;
   /** Runs a command by id, as the keyboard and the palette do. With `cell`, on that cell instead of the selection. */
   run(command: string, cell?: string): void;
 }

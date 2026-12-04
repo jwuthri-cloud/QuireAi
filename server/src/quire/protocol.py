@@ -42,6 +42,7 @@ class Runtime(BaseModel):
     variables: list[Variable] = Field(default_factory=list)  # refreshed after every run
     running: str | None = None  # id of the cell that runs now, or "scratch" for an agent scratch run
     queued: list[str] = Field(default_factory=list)
+    arms: list[str] = Field(default_factory=list)  # "<block id>/<arm id>" of each arm with live variables
     stale: list[str] = Field(default_factory=list)  # cells whose inputs changed since they last ran
     dirty: bool = False  # unsaved changes
     external_change: bool = False  # the file changed on disk: saving waits for `save` or `reload`
@@ -101,11 +102,22 @@ class AttachmentInfo(BaseModel):
     size: int  # bytes
 
 
+class ArmRef(BaseModel):
+    """One arm of a block of arms: `group` is the block's id (see quire.doc.arms)."""
+
+    group: str
+    id: str
+
+
 class Turn(BaseModel):
-    """One request to Claude. `cell` is the agent cell that asked, or None for a side-panel message."""
+    """One request to Claude. `cell` is the agent cell that asked, or None for a side-panel message.
+
+    With `arm`, it is the work of one arm: it is shown on that arm's tab, not in the chat's timeline.
+    """
 
     id: str
     cell: str | None = None
+    arm: ArmRef | None = None
     prompt: str
     attachments: list[AttachmentInfo] = Field(default_factory=list)
     status: TurnStatus = "queued"
@@ -273,6 +285,16 @@ class CheckpointMessage(BaseModel):
     force: bool = False
 
 
+class ArmsMessage(BaseModel):
+    """Decide about a block of arms. `stop` halts one arm, or all of them without `arm`. `keep` makes
+    one arm's cells and variables part of the notebook and removes the rest. `discard` removes it all."""
+
+    t: Literal["arms"] = "arms"
+    action: Literal["stop", "keep", "discard"]
+    group: str
+    arm: str | None = None  # required for `keep`
+
+
 ClientMessage = Annotated[
     EditMessage
     | LeaseMessage
@@ -287,7 +309,8 @@ ClientMessage = Annotated[
     | ModelMessage
     | NewChatMessage
     | OpenChatMessage
-    | CheckpointMessage,
+    | CheckpointMessage
+    | ArmsMessage,
     Field(discriminator="t"),
 ]
 CLIENT_MESSAGE: TypeAdapter[ClientMessage] = TypeAdapter(ClientMessage)
@@ -304,6 +327,7 @@ class Snapshot(BaseModel):
     runtime: Runtime
     agent: AgentState
     turns: list[Turn]
+    arm_turns: list[Turn] = Field(default_factory=list)  # the work of each arm of the open blocks
 
 
 class OpsMessage(BaseModel):
@@ -337,7 +361,10 @@ class AgentStateMessage(BaseModel):
 
 
 class TurnMessage(BaseModel):
-    """A turn was created or changed in any way other than streamed text: replace it by id."""
+    """A turn was created or changed in any way other than streamed text: replace it by id.
+
+    A turn with `arm` belongs in the arm turns, not in the chat's timeline. Streamed text and tool calls
+    of both kinds arrive as `agent.delta` and `agent.tool`, by turn id."""
 
     t: Literal["agent.turn"] = "agent.turn"
     turn: Turn

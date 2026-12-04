@@ -1,6 +1,7 @@
 /** Every action of the notebook, by id. The keyboard, the palette and the buttons all go through here. */
 
 import { THEMES, nextTheme, setTheme } from "../lib/theme";
+import { type Place, armOf, blockAt, blockOf, home, mainCells, sameArm, visibleCells } from "../notebook/arms";
 import type { UiActions, UiState } from "../notebook/ui";
 import type { Cell, CellKind } from "../protocol/types";
 import type { NotebookClient } from "../sync/client";
@@ -41,34 +42,64 @@ function runCell(ctx: CommandContext, cell: Cell): void {
   ctx.actions.leaveEdit();
 }
 
-function insert(ctx: CommandContext, offset: 0 | 1, kind: CellKind, thenEdit: boolean): void {
+/**
+ * Where a cell goes that is added above or below the selected one. In an arm, the new cell is one of
+ * that arm's cells. A block of arms is one thing: a cell goes above or below all of it, and so does a
+ * question for Claude that is added from inside an arm.
+ */
+function place(ctx: CommandContext, offset: 0 | 1, kind: CellKind): Place {
+  const { cells } = ctx.state;
   const at = selected(ctx);
-  const index = at === null ? ctx.state.cells.length : at.index + offset;
-  const id = ctx.client.insertCell(index, kind);
+  if (at === null) return { index: cells.length, arm: null };
+  const arm = armOf(at.cell);
+  const block = blockAt(cells, at.cell);
+  if (arm !== null && kind !== "agent") return { index: at.index + offset, arm };
+  if (block !== null) return { index: arm === null && offset === 0 ? block.index : block.end, arm: null };
+  return { index: at.index + offset, arm: null };
+}
+
+function insert(ctx: CommandContext, offset: 0 | 1, kind: CellKind, thenEdit: boolean): void {
+  const { index, arm } = place(ctx, offset, kind);
+  const id = ctx.client.insertCell(index, kind, "", arm);
   if (thenEdit) ctx.actions.edit(id);
   else ctx.actions.select(id);
 }
 
+/** Moves the selected cell one place. A cell of an arm stays in its arm; any other cell jumps a whole block. */
 function move(ctx: CommandContext, step: -1 | 1): void {
+  const { cells } = ctx.state;
   const at = selected(ctx);
-  if (at === null) return;
-  const index = at.index + step;
-  if (index >= 0 && index < ctx.state.cells.length) ctx.client.moveCell(at.cell.id, index);
+  const next = cells[(at?.index ?? -1) + step];
+  if (at === null || next === undefined || blockOf(at.cell) !== null) return;
+  const arm = armOf(at.cell);
+  if (arm !== null) {
+    if (sameArm(arm, armOf(next))) ctx.client.moveCell(at.cell.id, at.index + step);
+    return;
+  }
+  const block = blockAt(cells, next);
+  if (block === null) ctx.client.moveCell(at.cell.id, at.index + step);
+  else ctx.client.moveCell(at.cell.id, step === 1 ? block.end - 1 : block.index);
 }
 
+/** Selects the cell above or below on the page: the cells of a closed tab are not on it. */
 function step(ctx: CommandContext, by: -1 | 1): void {
-  const at = selected(ctx);
-  const next = ctx.state.cells[at === null ? 0 : at.index + by];
+  const shown = visibleCells(ctx.state.cells, ctx.ui.tabs);
+  const index = shown.findIndex((cell) => cell.id === ctx.ui.selected);
+  const next = shown[index === -1 ? 0 : index + by];
   if (next !== undefined) ctx.actions.select(next.id);
 }
 
 function toggleFlag(ctx: CommandContext, key: "pinned" | "hidden" | "collapsed"): void {
   const at = selected(ctx);
-  if (at !== null) ctx.client.setFlag(at.cell.id, key, flagsOf(at.cell)[key] === true ? null : true);
+  if (at === null || blockOf(at.cell) !== null) return;
+  ctx.client.setFlag(at.cell.id, key, flagsOf(at.cell)[key] === true ? null : true);
 }
 
+/** The code cells of the notebook itself. The cells of arms are not part of its run: each arm has its own variables. */
 function codeCells(ctx: CommandContext): string[] {
-  return ctx.state.cells.filter((cell) => cell.kind === "code").map((cell) => cell.id);
+  return mainCells(ctx.state.cells)
+    .filter((cell) => cell.kind === "code")
+    .map((cell) => cell.id);
 }
 
 /** Selects a cell this page just put into the notebook, if there is one. */
@@ -76,10 +107,11 @@ function selectNew(ctx: CommandContext, id: string | null): void {
   if (id !== null) ctx.actions.select(id);
 }
 
+/** For commands that act on one cell. A block of arms is not a cell: it has its own buttons. */
 function withSelected(action: (ctx: CommandContext, cell: Cell) => void): (ctx: CommandContext) => void {
   return (ctx) => {
     const at = selected(ctx);
-    if (at !== null) action(ctx, at.cell);
+    if (at !== null && blockOf(at.cell) === null) action(ctx, at.cell);
   };
 }
 
@@ -93,9 +125,13 @@ export const COMMANDS: readonly Command[] = [
       const at = selected(ctx);
       if (at === null) return;
       runCell(ctx, at.cell);
-      const next = ctx.state.cells[at.index + 1];
-      if (next !== undefined) ctx.actions.select(next.id);
-      else ctx.actions.edit(ctx.client.insertCell(at.index + 1, "code"));
+      const shown = visibleCells(ctx.state.cells, ctx.ui.tabs);
+      const next = shown[shown.findIndex((cell) => cell.id === at.cell.id) + 1];
+      const arm = armOf(at.cell);
+      // The last cell of an arm, or of the notebook: go on in a new cell of the same kind of place.
+      if (next !== undefined && (arm === null || sameArm(arm, armOf(next)))) ctx.actions.select(next.id);
+      else if (arm !== null) ctx.actions.edit(ctx.client.insertCell(at.index + 1, "code", "", arm));
+      else if (next === undefined) insert(ctx, 1, "code", true);
     },
   },
   { id: "notebook.run-all", title: "Run all code cells", run: (ctx) => void ctx.client.run(codeCells(ctx)) },
@@ -122,11 +158,16 @@ export const COMMANDS: readonly Command[] = [
     title: "Paste cell below",
     keys: "v",
     run(ctx) {
-      const at = selected(ctx);
-      selectNew(ctx, ctx.client.pasteCell(at === null ? ctx.state.cells.length : at.index + 1));
+      const { index, arm } = place(ctx, 1, ctx.client.clipboardKind ?? "code");
+      selectNew(ctx, ctx.client.pasteCell(index, arm));
     },
   },
-  { id: "cell.undo-delete", title: "Put back the deleted cell", keys: "z", run: (ctx) => selectNew(ctx, ctx.client.undoDelete()) },
+  {
+    id: "cell.undo-delete",
+    title: "Put back the deleted cell",
+    keys: "z",
+    run: (ctx) => selectNew(ctx, ctx.client.undoDelete((cell, index) => home(ctx.state.cells, cell, index))),
+  },
   { id: "cell.move-up", title: "Move cell up", run: (ctx) => move(ctx, -1) },
   { id: "cell.move-down", title: "Move cell down", run: (ctx) => move(ctx, 1) },
   { id: "cell.to-code", title: "Change cell to code", keys: "y", run: withSelected((ctx, cell) => void ctx.client.setKind(cell.id, "code")) },

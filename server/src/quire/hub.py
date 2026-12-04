@@ -15,8 +15,8 @@ from typing import Any, Protocol
 from pydantic import BaseModel
 
 from . import protocol as p
-from .context.graph import RunGraph
-from .doc import ipynb
+from .context.graph import RunGraph, names_bound
+from .doc import arms, ipynb
 from .doc.model import QUIRE
 from .doc.ops import CellKindSet, CellSource, OpError, touched_cell
 from .doc.store import Batch, Conflict, NotebookStore
@@ -37,6 +37,10 @@ class Agent(Protocol):
     state: p.AgentState
     turns: list[p.Turn]
 
+    @property
+    def arm_turns(self) -> list[p.Turn]: ...
+    async def decide_arms(self, action: str, group: str, arm: str | None) -> None: ...
+    async def halt_arms(self) -> None: ...
     def ask(self, cell_id: str | None, prompt: str, attachments: list[p.Attachment]) -> None: ...
     async def interrupt(self) -> None: ...
     def answer_permission(self, request_id: str, allow: bool, message: str | None) -> None: ...
@@ -64,7 +68,7 @@ class Room:
         self.relative = relative
         self.path = root / relative
         notebook, self._digest = ipynb.read(self.path)
-        self.store = NotebookStore(notebook)
+        self.store = NotebookStore(notebook, check=arms.check)
         self.store.subscribe(self._on_batch)
         self.connections: dict[str, Connection] = {}
         self.session: KernelSession | None = None
@@ -106,6 +110,7 @@ class Room:
             runtime=self.runtime(),
             agent=self.agent.state,
             turns=self.agent.turns,
+            arm_turns=self.agent.arm_turns,
         )
 
     # ---- runtime state ----
@@ -118,6 +123,7 @@ class Room:
             variables=self.variables,
             running=self.executor.running if self.executor else None,
             queued=self.executor.queued if self.executor else [],
+            arms=sorted(self.executor.arms) if self.executor else [],
             stale=self.graph.stale(self.store.nb),
             dirty=self.dirty,
             external_change=self.external_change,
@@ -147,6 +153,7 @@ class Room:
             case p.SaveMessage():
                 self.save(overwrite=message.overwrite)
             case p.ReloadMessage():
+                await self.agent.halt_arms()
                 self.reload()
             case p.AskMessage():
                 self.agent.ask(message.cell, message.prompt, message.attachments)
@@ -164,6 +171,8 @@ class Room:
                 await self.agent.open_chat(message.chat)
             case p.CheckpointMessage():
                 self.agent.decide_checkpoint(message.turn, message.action, message.cells, message.force)
+            case p.ArmsMessage():
+                await self.agent.decide_arms(message.action, message.group, message.arm)
 
     def _edit(self, connection: Connection, message: p.EditMessage) -> None:
         try:
@@ -267,6 +276,7 @@ class Room:
                 await self.ensure_kernel()
         else:
             assert self.executor is not None
+            await self.agent.halt_arms()  # their variables go with the kernel
             self.executor.reset()
             await self.session.restart()
             self.graph.forget()
@@ -289,12 +299,26 @@ class Room:
             future.add_done_callback(self._after_run)
         return futures
 
-    async def run_scratch(self, code: str) -> RunResult:
+    async def run_scratch(self, code: str, arm: str | None = None) -> RunResult:
         await self.ensure_kernel()
         assert self.executor is not None
-        result = await self.executor.scratch(code)
+        result = await self.executor.scratch(code, arm)
         self._spawn(self._refresh_variables())
         return result
+
+    def kept(self, cell_ids: list[str], bound: list[str]) -> None:
+        """An arm was kept: its code cells now count as run, and the names it bound as theirs."""
+        names = set(bound)
+        for cell_id in cell_ids:
+            cell = self.store.nb.cell(cell_id)
+            if cell.kind != "code":
+                continue
+            mine = sorted(names & names_bound(cell.source))
+            self.graph.record_run(cell.id, cell.rev, mine, [])
+            if self.executor is not None:
+                self.executor.provenance.update(dict.fromkeys(mine, cell.id))
+        self._spawn(self._refresh_variables())
+        self.runtime_changed()
 
     def _after_run(self, future: asyncio.Future[RunResult]) -> None:
         error = future.exception()
@@ -302,7 +326,8 @@ class Room:
             self.notice(f"The run failed inside Quire: {type(error).__name__}: {error}")
             return
         result = future.result()
-        if result.cell_id is not None and result.status != "aborted" and self.store.nb.has(result.cell_id):
+        ran = result.cell_id is not None and result.status != "aborted" and self.store.nb.has(result.cell_id)
+        if ran and result.arm is None:  # an arm's run binds nothing in the notebook
             changes = result.changes
             rev = self.store.nb.cell(result.cell_id).rev
             self.graph.record_run(result.cell_id, rev, changes.new + changes.rebound, changes.removed)

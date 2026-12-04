@@ -21,6 +21,7 @@ import {
 import { commandById } from "../commands/commands";
 import type { CellKind } from "../protocol/types";
 import type { NotebookState } from "../sync/reducer";
+import { blockOf } from "./arms";
 import { type UiState, useUiActions } from "./ui";
 
 interface Tool {
@@ -99,7 +100,7 @@ export function Toolbar({ state, ui }: { state: NotebookState; ui: UiState }) {
         aria-label="Kind of the selected cell"
         title="Kind of the selected cell"
         value={selected?.kind ?? "code"}
-        disabled={selected === undefined}
+        disabled={selected === undefined || blockOf(selected) !== null}
         onChange={(event) => {
           const kind = KINDS.find((entry) => entry.kind === event.target.value);
           if (kind !== undefined) actions.run(kind.command);

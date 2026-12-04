@@ -90,6 +90,7 @@ const ACTIONS: UiActions = {
   inspect() {},
   setPalette() {},
   setPromptEditor() {},
+  showTab() {},
   run() {},
 };
 

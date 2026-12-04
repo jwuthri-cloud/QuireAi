@@ -7,6 +7,7 @@
  */
 
 import type {
+  ArmRef,
   Attachment,
   Cell,
   CellKind,
@@ -16,6 +17,7 @@ import type {
   RejectMessage,
   ServerMessage,
 } from "../protocol/types";
+import { QUIRE, withArm } from "./ops";
 import { type NotebookState, reduce } from "./reducer";
 
 export interface SocketLike {
@@ -319,15 +321,18 @@ export class NotebookClient {
     this.act({ t: "op", id: this.nextId(), ops, base });
   }
 
-  /** Inserts an empty cell and returns its id at once; the cell appears when the server echoes it. */
-  insertCell(index: number, kind: CellKind, source = ""): string {
+  /**
+   * Inserts an empty cell and returns its id at once; the cell appears when the server echoes it.
+   * With `arm`, the cell belongs to that arm: `index` must be among the arm's cells.
+   */
+  insertCell(index: number, kind: CellKind, source = "", arm: ArmRef | null = null): string {
     const cell: Cell = {
       id: newCellId(),
       kind,
       source,
       outputs: [],
       execution_count: null,
-      metadata: {},
+      metadata: arm === null ? {} : { [QUIRE]: { arm } },
       attachments: null,
       rev: 0,
       out_rev: 0,
@@ -354,16 +359,24 @@ export class NotebookClient {
     this.edit([{ type: "cell.delete", id: cellId }]);
   }
 
-  /** Puts back the cell deleted last in this tab, where it was. Returns its id, or null when there is none. */
-  undoDelete(): string | null {
+  /**
+   * Puts back the cell deleted last in this tab, where it was. Returns its id, or null when there is none.
+   * `home` says where it goes when its old place no longer fits (a block of arms came or went).
+   */
+  undoDelete(home: (cell: Cell, index: number) => { cell: Cell; index: number } = (cell, index) => ({ cell, index })): string | null {
     const last = this.deleted.pop();
     if (last === undefined) {
       this.notify("info", "No deleted cell to put back.");
       return null;
     }
-    const index = Math.min(last.index, this.view.state?.cells.length ?? 0);
-    this.edit([{ type: "cell.insert", index, cell: last.cell }]);
-    return last.cell.id;
+    const { cell, index } = home(last.cell, Math.min(last.index, this.view.state?.cells.length ?? 0));
+    this.edit([{ type: "cell.insert", index, cell }]);
+    return cell.id;
+  }
+
+  /** The kind of the cell that a paste would insert, or null when nothing was cut or copied. */
+  get clipboardKind(): CellKind | null {
+    return this.clipboard?.kind ?? null;
   }
 
   copyCell(cellId: string): void {
@@ -375,13 +388,16 @@ export class NotebookClient {
     this.deleteCell(cellId);
   }
 
-  /** Inserts a copy of the cut or copied cell, outputs included. Returns its id, or null when there is none. */
-  pasteCell(index: number): string | null {
+  /**
+   * Inserts a copy of the cut or copied cell, outputs included. Returns its id, or null when there is none.
+   * The copy belongs to `arm`, or to no arm, whatever the cell it was copied from belonged to.
+   */
+  pasteCell(index: number, arm: ArmRef | null = null): string | null {
     if (this.clipboard === null) {
       this.notify("info", "Nothing to paste. Cut or copy a cell first.");
       return null;
     }
-    const cell: Cell = { ...this.clipboard, id: newCellId(), rev: 0, out_rev: 0 };
+    const cell: Cell = withArm({ ...this.clipboard, id: newCellId(), rev: 0, out_rev: 0 }, arm);
     this.edit([{ type: "cell.insert", index, cell }]);
     return cell.id;
   }
@@ -473,5 +489,13 @@ export class NotebookClient {
 
   checkpoint(turn: string, action: "keep" | "undo", cells: string[] | null = null, force = false): void {
     this.act({ t: "checkpoint", turn, action, cells, force });
+  }
+
+  /**
+   * Decides about a block of arms. `stop`: one arm, or all of them without `arm`. `keep`: that arm's
+   * cells and variables become the notebook's, the other arms go. `discard`: the whole block goes.
+   */
+  arms(action: "stop" | "keep" | "discard", group: string, arm: string | null = null): void {
+    this.act({ t: "arms", action, group, arm });
   }
 }

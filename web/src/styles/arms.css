@@ -1,0 +1,147 @@
+/* arms.css: a block of arms. One tab per arm; under the open tab, what the arm did and its cells. */
+
+.arms {
+  position: relative;
+  margin: var(--s2) 0;
+  padding: 6px 0;
+}
+/* the block's rail: Claude's colour, the whole height of the block */
+.arms::before {
+  content: "";
+  position: absolute;
+  left: calc(var(--gutter-w) - 13px);
+  top: 6px;
+  bottom: 6px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--accent-line);
+  transition: background var(--m-2);
+}
+.arms.is-selected::before {
+  background: var(--accent);
+}
+.arms-mark {
+  position: absolute;
+  left: 0;
+  top: 13px;
+  width: var(--gutter-w);
+  padding-right: 22px;
+  text-align: right;
+  font-size: 14px;
+  color: var(--accent);
+  user-select: none;
+}
+
+.arms-head,
+.arms-tabs,
+.arms-line,
+.arms-task,
+.arms-note {
+  margin: 0 44px 0 var(--gutter-w);
+  padding: 0 14px;
+}
+.arms .grow {
+  flex: 1;
+}
+
+.arms-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+}
+.arms-kicker {
+  flex: none;
+  font-size: var(--t-xs);
+  font-weight: var(--w-med);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--accent-ink);
+}
+.arms-goal {
+  min-width: 0;
+  font-size: var(--t-lg);
+  font-weight: var(--w-med);
+  color: var(--ink-1);
+}
+
+.arms-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin-top: 6px;
+  box-shadow: inset 0 -1px 0 var(--line);
+}
+.arms-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--r-sm) var(--r-sm) 0 0;
+  font-size: var(--t-sm);
+  font-weight: var(--w-med);
+  color: var(--ink-3);
+  box-shadow: inset 0 -2px 0 transparent;
+  transition: background var(--m-1), color var(--m-1), box-shadow var(--m-1);
+}
+.arms-tab:hover {
+  color: var(--ink-1);
+  background: var(--surface-1);
+}
+.arms-tab[aria-selected="true"] {
+  color: var(--ink-1);
+  background: var(--surface-1);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+.arms-letter {
+  font-family: var(--font-mono);
+  font-weight: var(--w-semi);
+  color: var(--accent-ink);
+}
+.dot--bad {
+  background: var(--bad);
+  box-shadow: 0 0 0 3px var(--bad-soft);
+}
+
+.arms-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  margin-top: 4px;
+  font-size: var(--t-xs);
+  color: var(--ink-3);
+}
+.arms-task {
+  margin-bottom: 8px;
+  font-size: var(--t-sm);
+  color: var(--ink-3);
+}
+.arms-note {
+  margin-bottom: 8px;
+  padding: 7px 14px;
+  border-radius: var(--r-sm);
+  background: var(--surface-1);
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+}
+.arms-note--warn {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+/* the card that asks to start a block lists its arms in words */
+.approval-detail.is-text {
+  white-space: pre-wrap;
+  font-family: var(--font-ui);
+}
+
+/* what the arm said and did sits where a cell's body sits */
+.arms-panel > .thinking,
+.arms-panel > .trace,
+.arms-panel > .answer,
+.arms-panel > .turn-error,
+.arms-panel > .caret {
+  margin-left: var(--gutter-w);
+  margin-right: 44px;
+}

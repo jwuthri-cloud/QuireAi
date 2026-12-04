@@ -7,6 +7,7 @@ import pytest
 import pytest_asyncio
 
 from quire.doc.model import Cell, Notebook
+from quire.doc.ops import CellSource
 from quire.doc.store import NotebookStore
 from quire.kernel.executor import Executor
 from quire.kernel.interpreter import Interpreter
@@ -133,3 +134,196 @@ async def test_restart_clears_kernel_state(session):
     assert session.state == "idle" and session.has_subshell
     assert (await session.helper("variables()"))["variables"] == []
     assert (await executor.run("c0")).changes.new == ["survivor"]
+
+
+# ---------------------------------------------------------------- arms
+
+
+def arm_cell(cell_id: str, source: str, arm: str) -> Cell:
+    group, _, name = arm.partition("/")
+    return Cell(
+        id=cell_id, kind="code", source=source, metadata={"quire": {"arm": {"group": group, "id": name}}}
+    )
+
+
+def arms_notebook(main: list[str], **arm_cells: tuple[str, str]) -> NotebookStore:
+    """Main cells m0, m1, ... and one cell per keyword: name=(arm key, source)."""
+    cells = [Cell(id=f"m{i}", kind="code", source=source) for i, source in enumerate(main)]
+    cells += [arm_cell(cell_id, source, arm) for cell_id, (arm, source) in arm_cells.items()]
+    return NotebookStore(Notebook(cells=cells))
+
+
+def text_of(store: NotebookStore, cell_id: str) -> str:
+    return store.nb.cell(cell_id).outputs[-1]["data"]["text/plain"]
+
+
+async def names(session, arm: str | None = None) -> set[str]:
+    return {v["name"] for v in (await session.helper(f"variables({arm!r})"))["variables"]}
+
+
+async def test_each_arm_runs_on_its_own_copy_of_the_variables(session):
+    store = arms_notebook(
+        ["points = [1, 2]\ndef total():\n    return sum(points)", "points, 'only_a' in globals()"],
+        a=("iso/a", "points = [10]\nonly_a = 1\ntotal()"),
+        b=("iso/b", "points, 'only_a' in globals()"),
+    )
+    executor = executor_for(store, session)
+    await executor.run("m0")
+    await executor.fork(["iso/a", "iso/b"])
+    assert executor.arms == {"iso/a", "iso/b"}
+
+    first = await executor.run("a")
+    assert first.status == "ok" and first.arm == "iso/a" and first.leaked == []
+    assert (first.changes.new, first.changes.rebound) == (["only_a"], ["points"])
+    assert text_of(store, "a") == "10"  # a function defined above reads the arm's `points`
+    assert store.nb.cell("a").execution_count == store.nb.cell("m0").execution_count + 1
+
+    await executor.run("b")
+    assert text_of(store, "b") == "([1, 2], False)"  # the other arm saw nothing of it
+    await executor.run("m1")
+    assert text_of(store, "m1") == "([1, 2], False)"  # and neither did the notebook
+    assert executor.provenance["points"] == "m0"
+
+    assert "only_a" in await names(session, "iso/a")
+    assert "only_a" not in await names(session) and "only_a" not in await names(session, "iso/b")
+    scratch = await executor.scratch("points + [only_a]", arm="iso/a")
+    assert scratch.outputs[0]["data"]["text/plain"] == "[10, 1]" and scratch.changes.new == []
+    await executor.drop(["iso/a", "iso/b"])
+    assert executor.arms == set()
+
+
+async def test_an_arm_cell_is_a_normal_cell_and_a_failing_one_gives_the_variables_back(session):
+    store = arms_notebook(
+        ["steady = 'main'", "steady"],
+        timed=("norm/a", "%%time\nsteady = 'arm'"),
+        awaited=("norm/a", "import asyncio\nawait asyncio.sleep(0)\nsteady + '!'"),
+        failing=("norm/a", "steady = 'changed before the error'\n1 / 0"),
+        broken=("norm/a", "steady = )"),
+        after=("norm/a", "steady"),
+    )
+    executor = executor_for(store, session)
+    await executor.run("m0")
+    await executor.fork(["norm/a"])
+
+    assert (await executor.run("timed")).status == "ok"  # a cell magic
+    assert "Wall time" in store.nb.cell("timed").outputs[0]["text"]
+    assert (await executor.run("awaited")).status == "ok"  # top-level await
+    assert text_of(store, "awaited") == "'arm!'"
+
+    failed = await executor.run("failing")
+    assert failed.status == "error" and failed.error["ename"] == "ZeroDivisionError"
+    assert (await executor.run("broken")).error["ename"] == "SyntaxError"
+    await executor.run("m1")
+    assert text_of(store, "m1") == "'main'"
+    await executor.run("after")
+    assert text_of(store, "after") == "'changed before the error'"  # what the arm did before failing stays
+    await executor.drop(["norm/a"])
+
+
+async def test_an_error_or_a_stop_in_one_arm_leaves_the_other_runs_alone(session):
+    store = arms_notebook(
+        ["patient = 1"],
+        a1=("stop/a", "1 / 0"),
+        a2=("stop/a", "never = 1"),
+        b1=("stop/b", "ran_b = 1"),
+        slow=("stop/b", "import time\ntime.sleep(30)"),
+        b3=("stop/b", "never = 1"),
+    )
+    executor = executor_for(store, session)
+    await executor.fork(["stop/a", "stop/b"])
+    failed, skipped, other, main = await asyncio.gather(*executor.submit(["a1", "a2", "b1", "m0"]))
+    assert (failed.status, skipped.status, other.status, main.status) == ("error", "aborted", "ok", "ok")
+
+    slow, queued_b, queued_main = executor.submit(["slow", "b3", "m0"])
+    await asyncio.sleep(0.5)
+    assert executor.running == "slow"
+    await executor.stop_arm("stop/b")
+    assert (await slow).error["ename"] == "KeyboardInterrupt" and (await queued_b).status == "aborted"
+    assert (await queued_main).status == "ok"  # the notebook's own cell was not interrupted
+    assert "patient" in await names(session) and "ran_b" not in await names(session)
+    await executor.drop(["stop/a", "stop/b"])
+
+
+async def test_the_notebook_is_read_from_its_own_variables_while_an_arm_runs(session):
+    store = arms_notebook(
+        ["watched = 'notebook'"], busy=("live/a", "import time\nwatched = 'arm'\ntime.sleep(1.5)")
+    )
+    executor = executor_for(store, session)
+    await executor.run("m0")
+    await executor.fork(["live/a"])
+    running = asyncio.ensure_future(executor.run("busy"))
+    await asyncio.sleep(0.5)
+    assert (await session.helper("inspect('watched')"))["text"] == "notebook"
+    assert (await session.helper("inspect('watched', 5, 'live/a')"))["text"] == "arm"
+    assert (await running).status == "ok"
+    assert (await session.helper("inspect('watched', 5, 'live/a')"))["text"] == "arm"
+    await executor.drop(["live/a"])
+
+
+async def test_keeping_an_arm_applies_its_changes_to_the_notebook(session):
+    store = arms_notebook(
+        ["rate = 1\nscale = 2\nold = 'gone soon'", "scale = 3\nmine = 'made meanwhile'", "double()"],
+        a=("keep/a", "rate = 5\nscale = 20\ndel old\ndef double():\n    return rate * 2"),
+        b=("keep/b", "rate = 99"),
+    )
+    executor = executor_for(store, session)
+    await executor.run("m0")
+    await executor.fork(["keep/a", "keep/b"])
+    await asyncio.gather(*executor.submit(["a", "b", "m1"]))
+
+    changed = await executor.adopt("keep/a")
+    assert changed == {"bound": ["double", "rate", "scale"], "removed": ["old"], "overwritten": ["scale"]}
+    await executor.drop(["keep/a", "keep/b"])
+    assert {"double", "mine", "rate"} <= await names(session) and "old" not in await names(session)
+    await executor.run("m2")
+    assert text_of(store, "m2") == "10"
+
+    store.apply([CellSource(id="m1", source="rate = 50")], "user")
+    after = await executor.run("m1")
+    assert after.changes.rebound == ["rate"] and after.changes.new == []  # the kept names are not "new"
+    await executor.run("m2")
+    assert text_of(store, "m2") == "100"  # the kept function reads the notebook's variables
+
+
+async def test_a_change_in_place_is_reported_and_a_lost_arm_does_not_run(session):
+    store = arms_notebook(["shared = [1]"], a=("leak/a", "shared.append(2)"), b=("leak/b", "shared = [0]"))
+    executor = executor_for(store, session)
+    await executor.run("m0")
+    await executor.fork(["leak/a", "leak/b"])
+    assert (await executor.run("b")).leaked == []
+    assert (await executor.run("a")).leaked == ["shared"]  # objects are shared: the notebook's list grew
+
+    await session.restart()
+    executor.reset()
+    lost = await executor.run("a")
+    assert lost.status == "error" and lost.error["ename"] == "ArmVariablesGone"
+    assert store.nb.cell("a").outputs[0]["ename"] == "ArmVariablesGone"
+    assert (await executor.scratch("1", arm="leak/a")).error["ename"] == "ArmVariablesGone"
+
+
+async def test_requests_that_overlap_all_get_their_reply(session):
+    """Arms send many requests at once. A reply must not be left unread on the socket (it was, when a
+    send on the socket used up the signal for a reply that was arriving)."""
+    for number in range(40):
+        group = f"many{number}"
+        store = arms_notebook(
+            ["crowd = [3, 1, 2]"], a=(f"{group}/a", "sum(crowd)"), b=(f"{group}/b", "len(crowd)")
+        )
+        executor = executor_for(store, session)
+        await executor.run("m0")
+        await executor.fork([f"{group}/a", f"{group}/b", f"{group}/c"])
+
+        async def arm(name, run, group=group):
+            await session.helper(f"variables({group + '/' + name!r})")
+            await session.helper(f"fingerprints({group + '/' + name!r})")
+            return await run()
+
+        work = asyncio.gather(
+            arm("a", lambda executor=executor: executor.run("a")),
+            arm("b", lambda executor=executor: executor.run("b")),
+            arm("c", lambda executor=executor, group=group: executor.scratch("max(crowd)", f"{group}/c")),
+            session.helper("variables()"),
+        )
+        results = await asyncio.wait_for(work, 20)
+        assert [result.status for result in results[:3]] == ["ok", "ok", "ok"], f"round {number}"
+        await executor.drop([f"{group}/a", f"{group}/b", f"{group}/c"])

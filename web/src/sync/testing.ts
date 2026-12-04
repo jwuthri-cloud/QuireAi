@@ -22,6 +22,7 @@ export const RUNTIME: Runtime = {
   variables: [],
   running: null,
   queued: [],
+  arms: [],
   stale: [],
   dirty: false,
   external_change: false,
@@ -46,6 +47,7 @@ export function makeTurn(id: string, extra: Partial<Turn> = {}): Turn {
   return {
     id,
     cell: null,
+    arm: null,
     prompt: "why?",
     attachments: [],
     status: "running",
@@ -64,5 +66,16 @@ export function makeTurn(id: string, extra: Partial<Turn> = {}): Turn {
 }
 
 export function makeSnapshot(cells: Cell[], extra: Partial<Snapshot> = {}): Snapshot {
-  return { t: "snapshot", conn: "me", rev: 0, path: "nb.ipynb", cells, runtime: RUNTIME, agent: AGENT, turns: [], ...extra };
+  return {
+    t: "snapshot",
+    conn: "me",
+    rev: 0,
+    path: "nb.ipynb",
+    cells,
+    runtime: RUNTIME,
+    agent: AGENT,
+    turns: [],
+    arm_turns: [],
+    ...extra,
+  };
 }

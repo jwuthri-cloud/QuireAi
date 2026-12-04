@@ -1,17 +1,18 @@
-"""Variable inspection that runs INSIDE the user's kernel.
+"""Variable inspection and arm variables, running INSIDE the user's kernel.
 
 This file is sent to the kernel as source text, so it must stay self-contained: the standard library
 and IPython (always present in an ipykernel kernel), no imports from Quire.
 
-It must be safe on any object: it never calls `repr()` or `len()` on types it does not know (a lazy
-frame or a remote handle could run a query), and it never raises.
+Inspection must be safe on any object: it never calls `repr()` or `len()` on types it does not know (a
+lazy frame or a remote handle could run a query), and it never raises. Its functions return a JSON string.
 
-Every public function returns a JSON string.
+Arms (see the end of the file): several sets of variables in the one kernel namespace, one loaded at a time.
 """
 
 import ast as _ast
 import inspect as _inspect
 import json as _json
+import re as _re
 import reprlib as _reprlib
 import types as _types
 
@@ -39,12 +40,21 @@ _short.maxdict = 3
 _short.maxlevel = 2
 
 
-def _user_namespace():
+def _shell():
     # Imported here, not used as a builtin: IPython only injects `get_ipython` into builtins while a
     # cell runs on the main shell, so it is missing for calls that arrive on a subshell.
     from IPython import get_ipython
 
-    return get_ipython().user_ns
+    return get_ipython()
+
+
+def _namespace(of=None):
+    """The variables of the notebook (None), of an arm (its key), or the dict that was given."""
+    if isinstance(of, dict):
+        return of
+    if of == _loaded:  # also None == None: no arm is loaded, the kernel namespace is the notebook's
+        return _shell().user_ns
+    return _parked if of is None else _arms[of]
 
 
 def _module_root(value):
@@ -169,7 +179,7 @@ def _snapshot(namespace):
 
 def variables(namespace=None):
     """Every user variable, one summary each, plus the names of imported modules."""
-    items = _snapshot(_user_namespace() if namespace is None else namespace)
+    items = _snapshot(_namespace(namespace))
     listed = sorted(
         (_describe(name, value) for name, value in items if _visible(name, value)), key=lambda v: v["name"]
     )
@@ -183,7 +193,7 @@ def variables(namespace=None):
 
 def fingerprints(namespace=None):
     """{name: identity} to detect changes. A rebound name gets a new identity; in-place mutation does not."""
-    items = _snapshot(_user_namespace() if namespace is None else namespace)
+    items = _snapshot(_namespace(namespace))
     prints = {
         name: f"{type(value).__name__}:{id(value)}:{_shape(value)}"
         for name, value in items
@@ -261,7 +271,7 @@ def _array_detail(value, items):
 
 def inspect(name, rows=5, namespace=None):
     """Details of one variable: schema and sample for frames, statistics for arrays, source for functions."""
-    namespace = _user_namespace() if namespace is None else namespace
+    namespace = _namespace(namespace)
     if name not in namespace:
         return _json.dumps({"error": f"no variable named {name!r}"})
     value = namespace[name]
@@ -300,12 +310,13 @@ def inspect(name, rows=5, namespace=None):
 
 
 def scratch(code):
-    """Runs code against a COPY of the user namespace, so names it binds do not leak into the notebook.
+    """Runs code against a COPY of the kernel namespace, so names it binds do not leak into the notebook.
 
     Objects are shared, not copied: code that mutates one in place still changes the user's object.
-    A trailing expression is displayed, as in a cell.
+    A trailing expression is displayed, as in a cell. When the request names an arm, the kernel
+    namespace holds that arm's variables while this runs.
     """
-    namespace = dict(_user_namespace())
+    namespace = dict(_shell().user_ns)
     tree = _ast.parse(code, "<scratch>", "exec")
     last = tree.body.pop() if tree.body and isinstance(tree.body[-1], _ast.Expr) else None
     exec(compile(tree, "<scratch>", "exec"), namespace)
@@ -315,3 +326,108 @@ def scratch(code):
             from IPython.display import display
 
             display(value)
+
+
+# ---------------------------------------------------------------- arms
+#
+# An arm is a second set of variables for the same notebook: a copy of the notebook's variables, taken
+# when the arm starts. A request that names an arm in its metadata runs with the arm's variables in the
+# kernel namespace: `_before_cell` parks the notebook's variables and puts the arm's in, `_after_cell`
+# does the reverse. The namespace dict itself is never replaced, only its contents, so functions defined
+# earlier read the arm's variables while it runs, and IPython keeps its own references.
+#
+# Not isolated: names IPython owns (history, `_`, `In`, `Out`) and dunder names stay in the namespace
+# for every arm, and objects are shared (an arm that changes one in place changes it for the notebook).
+
+ARM_KEY = "quire_arm"  # in the metadata of an execute request: the arm whose variables it runs with
+_KEPT = _re.compile(r"__\w+__|_+|_i+|_i?\d+|_ih|_oh|_dh|In|Out|get_ipython|exit|quit|open")
+
+_arms = {}  # arm key -> its variables, while they are not in the kernel namespace
+_bases = {}  # arm key -> the notebook's variables when the arm started
+_loaded = None  # the arm whose variables are in the kernel namespace now
+_parked = None  # the notebook's variables, while an arm's are in the kernel namespace
+
+
+def _own(namespace):
+    """The variables that belong to one set: everything except the names every set shares."""
+    return {name: value for name, value in _snapshot(namespace) if _KEPT.fullmatch(name) is None}
+
+
+def _put(variables):
+    """Makes `variables` the contents of the kernel namespace, next to the shared names."""
+    live = _shell().user_ns
+    for name in _own(live):
+        del live[name]
+    live.update(variables)
+
+
+def _restore():
+    """Puts the notebook's variables back. Safe to call again when an interrupt cut it short."""
+    global _loaded, _parked
+    if _loaded is not None:
+        if _loaded in _arms:
+            _arms[_loaded] = _own(_shell().user_ns)
+        _loaded = None
+    _put(_parked)
+    _parked = None
+
+
+def _before_cell(*_):
+    global _loaded, _parked
+    if _parked is not None:  # the last restore did not finish
+        _restore()
+    arm = _shell().get_parent().get("metadata", {}).get(ARM_KEY)
+    if arm is None:
+        return
+    _parked = _own(_shell().user_ns)  # from here on `_restore` can undo whatever follows
+    _put(_arms.get(arm, {}))  # an arm that is gone runs on nothing, never on the notebook's variables
+    _loaded = arm
+
+
+def _after_cell(*_):
+    if _parked is not None:
+        _restore()
+
+
+def install():
+    """Call once per kernel: every later request that names an arm runs with that arm's variables."""
+    events = _shell().events
+    events.register("pre_run_cell", _before_cell)
+    events.register("post_run_cell", _after_cell)
+
+
+def fork(arms):
+    """Starts arms: each gets its own copy of the notebook's variables as they are now."""
+    base = _own(_namespace())
+    for arm in arms:
+        _arms[arm] = dict(base)
+        _bases[arm] = base
+    return _json.dumps(sorted(_arms))
+
+
+def adopt(arm):
+    """Applies what an arm changed since it started to the notebook's variables, as they are now.
+
+    Names the arm bound or rebound are set, names it deleted are removed. `overwritten` lists those
+    the notebook had also changed in the meantime: the arm's value wins.
+    """
+    own, base, notebook = _arms[arm], _bases[arm], _namespace()
+    bound = sorted(name for name, value in own.items() if name not in base or base[name] is not value)
+    removed = sorted(name for name in base if name not in own)
+    missing = object()
+    overwritten = [
+        name for name in bound + removed if notebook.get(name, missing) is not base.get(name, missing)
+    ]
+    for name in bound:
+        notebook[name] = own[name]
+    for name in removed:
+        notebook.pop(name, None)
+    return _json.dumps({"bound": bound, "removed": removed, "overwritten": sorted(overwritten)})
+
+
+def drop(arms):
+    """Forgets arms and their variables."""
+    for arm in arms:
+        _arms.pop(arm, None)
+        _bases.pop(arm, None)
+    return _json.dumps(sorted(_arms))

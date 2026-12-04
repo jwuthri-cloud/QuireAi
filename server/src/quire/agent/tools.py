@@ -2,9 +2,11 @@
 
 Every result is text cut to a token limit, with a note that says what was cut and which call returns
 more. A result's first line is a one-line summary: the UI shows it in the tool trace.
+
+The tools of the main chat see the main view of the notebook. The tools of an arm (quire.doc.arms) see
+the cells above its block and its own cells, change only its own cells, and use its own variables.
 """
 
-import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Literal
@@ -14,6 +16,7 @@ from claude_agent_sdk import McpSdkServerConfig, create_sdk_mcp_server, tool
 from ..context.inventory import cell_block, cell_line, images_of, output_text
 from ..context.tokens import clip
 from ..context.variables import format_detail, variable_line
+from ..doc import arms
 from ..doc.checkpoint import TurnCheckpoint
 from ..doc.model import Cell, UnknownCell
 from ..doc.ops import OpError
@@ -32,6 +35,7 @@ MAX_IMAGES = 3
 RUN_TIMEOUT = 120.0
 
 Kind = Literal["read", "write", "execute"]
+StartArms = Callable[[str, list[dict[str, str]], str | None], Awaitable[str]]
 
 
 class ToolError(Exception):
@@ -136,15 +140,53 @@ SPECS = [
         ("code",),
     ),
 ]
-KINDS: dict[str, Kind] = {spec.name: spec.kind for spec in SPECS}
+START_ARMS = Spec(
+    "start_arms",
+    "execute",
+    "Try several approaches to one request side by side. Starts 2 to 4 arms: each arm is a separate "
+    "Claude with its own tab in a new block of the notebook and its own copy of the kernel variables, "
+    "so the arms cannot disturb the notebook or each other. The user compares them and keeps one. "
+    "Returns at once: the arms work after your turn. Use it only when the user asks to try or compare "
+    "several approaches. The user may be asked to approve.",
+    {
+        "goal": {"type": "string", "description": "What every arm tries to achieve, in one sentence."},
+        "arms": {
+            "type": "array",
+            "minItems": arms.MIN_ARMS,
+            "maxItems": arms.MAX_ARMS,
+            "items": {
+                "type": "object",
+                "properties": {
+                    "title": {"type": "string", "description": "Two or three words that name the approach."},
+                    "instruction": {
+                        "type": "string",
+                        "description": "What this arm does: its approach, and what to report so that the "
+                        "arms can be compared. The arm sees the notebook, not this conversation.",
+                    },
+                },
+                "required": ["title", "instruction"],
+            },
+        },
+    },
+    ("goal", "arms"),
+)
+ARM_SPECS = SPECS  # an arm has every tool except starting arms of its own
+MAIN_SPECS = [*SPECS, START_ARMS]
+KINDS: dict[str, Kind] = {spec.name: spec.kind for spec in MAIN_SPECS}
 
 
 class NotebookTools:
-    def __init__(self, room: "Room") -> None:
+    def __init__(
+        self, room: "Room", *, arm: tuple[str, str] | None = None, start_arms: StartArms | None = None
+    ) -> None:
         self.room = room
+        self.arm = arm  # (block id, arm id): these are the tools of that arm. None: of the main chat
+        self.space = None if arm is None else arms.key(*arm)  # the variables these tools use
         self.asking: str | None = None  # the agent cell of the current turn
         self.checkpoint: TurnCheckpoint | None = None
         self.effects = KernelEffects()
+        self.leaked: set[str] = set()  # an arm's runs: notebook variables that changed in place
+        self._start_arms = start_arms
 
     def begin(self, asking: str | None, checkpoint: TurnCheckpoint) -> None:
         self.asking, self.checkpoint, self.effects = asking, checkpoint, KernelEffects()
@@ -159,18 +201,21 @@ class NotebookTools:
 
     # ---- helpers ----
     @property
-    def _cells(self) -> list[Cell]:
-        return self.room.store.nb.cells
+    def cells(self) -> list[Cell]:
+        """The cells these tools see, in order. Positions are 1-based indexes in this list."""
+        every = self.room.store.nb.cells
+        return arms.main_view(every) if self.arm is None else arms.arm_view(every, *self.arm)
 
     def find(self, ref: str | int) -> tuple[int, Cell]:
         """(position, cell) for a cell id or a position such as 3, '3' or '#3'."""
         text = str(ref).strip()
-        for position, cell in enumerate(self._cells, start=1):
+        cells = self.cells
+        for position, cell in enumerate(cells, start=1):
             if cell.id == text:
                 return position, cell
         number = text.removeprefix("#")
-        if number.isdigit() and 1 <= int(number) <= len(self._cells):
-            return int(number), self._cells[int(number) - 1]
+        if number.isdigit() and 1 <= int(number) <= len(cells):
+            return int(number), cells[int(number) - 1]
         raise ToolError(f"There is no cell {text!r}. Call list_cells for the current ids.")
 
     def _readable(self, ref: str | int) -> tuple[int, Cell]:
@@ -179,10 +224,40 @@ class NotebookTools:
             raise ToolError(f"Cell #{position} is hidden from you by the user.")
         return position, cell
 
+    def _changeable(self, ref: str | int) -> tuple[int, Cell]:
+        """A cell these tools may edit, move, delete or run."""
+        position, cell = self._readable(ref)
+        if self.arm is not None and arms.member_of(cell) != self.arm:
+            raise ToolError(
+                f"Cell #{position} belongs to the notebook, not to your arm: you can read it, not change "
+                "or run it. Put what you need in a cell of your own."
+            )
+        if arms.block_of(cell) is not None:
+            raise ToolError(
+                f"Cell #{position} is a block of arms. The user keeps or discards it: you cannot change it."
+            )
+        return position, cell
+
     def _index_after(self, after: str | None) -> int:
+        """Where a cell goes in the notebook's full list of cells, for `after` as Claude gave it."""
+        every = self.room.store.nb.cells
+        if self.arm is not None:
+            start, end = arms.segment(every, *self.arm)
+            if after is None:
+                return end
+            target = None if after.strip().lower() == "top" else self.find(after)[1]
+            own = target is not None and arms.member_of(target) == self.arm
+            if not own:
+                return start  # after a cell above the block means: first in the arm
+            return self.room.store.nb.index_of(target.id) + 1
         if after is None:
-            return self.find(self.asking)[0] if self.asking else len(self._cells)
-        return 0 if after.strip().lower() == "top" else self.find(after)[0]
+            after = self.asking
+        if after is None:
+            return len(every)
+        if after.strip().lower() == "top":
+            return 0
+        index = self.room.store.nb.index_of(self.find(after)[1].id)
+        return arms.end_of(every, index) + 1  # after a block of arms: after all of it
 
     def _edits(self) -> TurnCheckpoint:
         if self.checkpoint is None:
@@ -211,19 +286,50 @@ class NotebookTools:
         changes = result.changes
         self.effects.new = sorted({*self.effects.new, *changes.new})
         self.effects.rebound = sorted({*self.effects.rebound, *changes.rebound})
+        self.leaked.update(result.leaked)
         parts = [f"new: {', '.join(changes.new)}" if changes.new else ""]
         parts.append(f"rebound: {', '.join(changes.rebound)}" if changes.rebound else "")
+        if result.leaked:
+            parts.append(
+                f"WARNING, changed in place in the main notebook: {', '.join(result.leaked)} "
+                "(objects are shared: copy first, then change the copy)"
+            )
         return "; ".join(part for part in parts if part)
+
+    def approval(self, name: str, arguments: dict[str, Any]) -> tuple[str, str] | None:
+        """The title and the detail of the card that asks the user to approve a call. None: nothing
+        would run, the tool itself reports why."""
+        if name == "run_cell":
+            try:
+                position, cell = self.find(arguments.get("cell", ""))
+            except ToolError:
+                return None
+            return f"Run cell {position}", cell.source
+        if name == "start_arms":
+            listed = arguments.get("arms")
+            if not isinstance(listed, list) or not all(isinstance(arm, dict) for arm in listed):
+                return None
+            lines = [
+                f"{letter.upper()} · {arm.get('title', '')}: {arm.get('instruction', '')}"
+                for letter, arm in zip("abcd", listed, strict=False)
+            ]
+            note = "Each arm then edits and runs code in its own tab, on its own copy of the variables, "
+            note += "without asking again."
+            return f"Start {len(listed)} arms", "\n".join(
+                [str(arguments.get("goal", "")), "", *lines, "", note]
+            )
+        return "Run scratch code", str(arguments.get("code", ""))
 
     # ---- read ----
     async def list_cells(self) -> ToolResult:
+        cells = self.cells
         lines = [
             self._line(position, cell)
-            for position, cell in enumerate(self._cells, start=1)
+            for position, cell in enumerate(cells, start=1)
             if not cell.flags.get("hidden") or cell.id == self.asking
         ]
-        hidden = len(self._cells) - len(lines)
-        head = f"{len(self._cells)} cells" + (f" ({hidden} hidden from you)" if hidden else "")
+        hidden = len(cells) - len(lines)
+        head = f"{len(cells)} cells" + (f" ({hidden} hidden from you)" if hidden else "")
         body = clip("\n".join(lines), TOOL_TOKENS, "read_cell returns one cell in full.")
         return ToolResult(f"{head}\n{body}")
 
@@ -241,11 +347,11 @@ class NotebookTools:
         return self._outputs(head, found.outputs, "Narrow what the cell prints to see the rest.", found.id)
 
     async def list_variables(self) -> ToolResult:
-        listed = await self._helper("variables()")
+        listed = await self._helper(f"variables({self.space!r})")
         if not listed["variables"]:
             return ToolResult("No variables yet.")
-        provenance = self.room.executor.provenance if self.room.executor else {}
-        positions = {cell.id: position for position, cell in enumerate(self._cells, start=1)}
+        provenance = self.room.executor.provenance if self.room.executor and self.arm is None else {}
+        positions = {cell.id: position for position, cell in enumerate(self.cells, start=1)}
         lines = [
             variable_line(
                 Variable(
@@ -260,7 +366,7 @@ class NotebookTools:
         return ToolResult(f"{head}\n{body}")
 
     async def inspect_variable(self, name: str, rows: int = 5) -> ToolResult:
-        detail = await self._helper(f"inspect({name!r}, rows={max(1, min(int(rows), 50))})")
+        detail = await self._helper(f"inspect({name!r}, {max(1, min(int(rows), 50))}, {self.space!r})")
         text = clip(
             format_detail(detail), TOOL_TOKENS, "Ask for fewer rows, or select columns with run_scratch."
         )
@@ -283,45 +389,48 @@ class NotebookTools:
             raise ToolError("kind must be 'code' or 'markdown'.")
         index = self._index_after(after)
         cell = self._edits().insert(index, "markdown" if kind == "markdown" else "code", source)
-        text = f"Inserted {kind} cell #{index + 1} (id {cell.id}) as a proposal. It has not run."
+        proposal = "" if self.arm is not None else " as a proposal"
+        text = f"Inserted {kind} cell #{self.find(cell.id)[0]} (id {cell.id}){proposal}. It has not run."
         return ToolResult(text, cell=cell.id)
 
     async def edit_cell(self, cell: str, source: str) -> ToolResult:
-        position, found = self._readable(cell)
+        position, found = self._changeable(cell)
         if found.kind == "agent":
             raise ToolError("Agent cells hold the user's prompts. Edit code and markdown cells only.")
         self._edits().edit(found.id, source)
+        diff = "" if self.arm is not None else " The user sees the diff."
         note = " Its old output is still shown until the cell runs again." if found.outputs else ""
-        return ToolResult(
-            f"Edited cell #{position} (id {found.id}). The user sees the diff.{note}", cell=found.id
-        )
+        return ToolResult(f"Edited cell #{position} (id {found.id}).{diff}{note}", cell=found.id)
 
     async def delete_cell(self, cell: str) -> ToolResult:
-        position, found = self._readable(cell)
+        position, found = self._changeable(cell)
         if found.id == self.asking:
             raise ToolError("That is the cell you were asked from. It cannot delete itself.")
         self._edits().delete(found.id)
-        return ToolResult(f"Deleted cell #{position} (id {found.id}). The user can undo this.")
+        undo = "" if self.arm is not None else " The user can undo this."
+        return ToolResult(f"Deleted cell #{position} (id {found.id}).{undo}")
 
     async def move_cell(self, cell: str, after: str) -> ToolResult:
-        position, found = self._readable(cell)
+        position, found = self._changeable(cell)
         target = self._index_after(after)
-        index = target - 1 if target >= position else target  # the cell leaves its old place first
-        self._edits().move(found.id, index)
-        return ToolResult(f"Moved cell {found.id} from #{position} to #{index + 1}.", cell=found.id)
+        current = self.room.store.nb.index_of(found.id)
+        self._edits().move(found.id, target - 1 if target > current else target)  # it leaves its place first
+        return ToolResult(
+            f"Moved cell {found.id} from #{position} to #{self.find(found.id)[0]}.", cell=found.id
+        )
 
     # ---- execute ----
     async def run_cell(self, cell: str) -> ToolResult:
-        position, found = self._readable(cell)
+        position, found = self._changeable(cell) if self.arm is not None else self._readable(cell)
         if found.kind != "code":
             raise ToolError(f"Cell #{position} is a {found.kind} cell. Only code cells run.")
         futures = await self.room.run_cells([found.id])
-        if not futures:
+        if not futures or self.room.executor is None:
             reason = self.room.runtime().kernel.error or "the kernel could not start"
             raise ToolError(f"Could not run the cell: {reason}")
         self.effects.ran.append(found.id)
         try:
-            result = await asyncio.wait_for(asyncio.shield(futures[0]), RUN_TIMEOUT)
+            result = await self.room.executor.wait(futures[0], RUN_TIMEOUT)
         except TimeoutError:
             return ToolResult(
                 f"Cell #{position} is still running after {RUN_TIMEOUT:.0f} s. "
@@ -340,8 +449,13 @@ class NotebookTools:
         outputs = self.room.store.nb.cell(found.id).outputs if self.room.store.nb.has(found.id) else []
         return self._outputs(head, outputs, f"read_output('{found.id}') returns it again.", found.id)
 
+    async def start_arms(self, goal: str, arms: list[dict[str, str]]) -> ToolResult:
+        if self._start_arms is None:
+            raise ToolError("An arm cannot start arms of its own.")
+        return ToolResult(await self._start_arms(goal, arms, self.asking))
+
     async def run_scratch(self, code: str) -> ToolResult:
-        result = await self.room.run_scratch(code)
+        result = await self.room.run_scratch(code, self.space)
         self.effects.scratch += 1
         changes = self._record(result)
         outcome = (
@@ -351,7 +465,9 @@ class NotebookTools:
         return self._outputs(head, result.outputs, "Print less to see the rest.", None)
 
 
-def sdk_server(call: Callable[[str, dict[str, Any]], Awaitable[ToolResult]]) -> McpSdkServerConfig:
+def sdk_server(
+    call: Callable[[str, dict[str, Any]], Awaitable[ToolResult]], specs: list[Spec]
+) -> McpSdkServerConfig:
     """The tools as an in-process MCP server. Claude sees them as `mcp__nb__<name>`."""
 
     def wrap(spec: Spec) -> Any:
@@ -364,4 +480,4 @@ def sdk_server(call: Callable[[str, dict[str, Any]], Awaitable[ToolResult]]) -> 
 
         return handler
 
-    return create_sdk_mcp_server(SERVER, tools=[wrap(spec) for spec in SPECS])
+    return create_sdk_mcp_server(SERVER, tools=[wrap(spec) for spec in specs])

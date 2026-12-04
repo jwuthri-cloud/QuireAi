@@ -5,6 +5,7 @@ import { type RefObject, useEffect, useRef } from "react";
 import { PromptText, TurnBody, turnStatusText } from "../agent/TurnBody";
 import type { EditorHandle } from "../editor/CodeEditor";
 import type { MentionData } from "../editor/mentions";
+import { positions as cellPositions } from "../notebook/arms";
 import { type UiState, useUiActions } from "../notebook/ui";
 import type { AgentState, ContextReport, Turn } from "../protocol/types";
 import type { NotebookState } from "../sync/reducer";
@@ -92,7 +93,7 @@ export function Panel({ state, ui, composer, mentions }: PanelProps) {
     if (list !== null && pinnedToEnd.current) list.scrollTop = list.scrollHeight;
   }, [turns]);
 
-  const positions = new Map(state.cells.map((cell, index) => [cell.id, index + 1]));
+  const positions = cellPositions(state.cells);
   return (
     <aside className="panel" aria-label="Claude">
       <div className="panel-head">

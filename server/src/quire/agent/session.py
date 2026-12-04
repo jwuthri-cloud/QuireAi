@@ -10,76 +10,39 @@ The Claude session is a cache, not a store: every packet is valid on a cold star
 be dropped at any time (context nearly full, failed resume, the user asks) without losing anything.
 
 Claude runs through the local `claude` command and its existing login. No API key is read or set here.
+
+The talk with Claude itself (the session, its tool calls and approvals) is a Conversation. The chat that
+is open is one; each arm of a block of arms is another, and those run beside the chat (quire.agent.arms).
 """
 
 import asyncio
-import contextlib
-import json
 import time
 import uuid
 from collections import deque
-from collections.abc import AsyncIterator, Callable
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any
 
-from claude_agent_sdk import (
-    AssistantMessage,
-    ClaudeAgentOptions,
-    ClaudeSDKClient,
-    ClaudeSDKError,
-    PermissionResultAllow,
-    PermissionResultDeny,
-    ResultMessage,
-    StreamEvent,
-    SystemMessage,
-    TextBlock,
-    ToolPermissionContext,
-    ToolResultBlock,
-    ToolUseBlock,
-    UserMessage,
-)
+from claude_agent_sdk import ClaudeSDKClient, ClaudeSDKError
 
 from .. import protocol as p
 from ..context.ledger import Ledger
-from ..context.packet import BUDGET, PacketInput, build, mentions
-from ..context.variables import format_detail
 from ..doc.checkpoint import TurnCheckpoint
 from ..doc.ops import CellMeta
-from ..kernel.session import EvaluationError, KernelBusy, KernelDied
+from .arms import Arms
 from .attachments import AttachmentError, to_blocks
+from .conversation import Connect, Conversation, Verdict, packet_for
 from .prompt import PromptStore, version_of
 from .sidecar import SavedChat, SavedLedger, SavedState, Sidecar, new_chat_id, title_of
-from .tools import KINDS, SERVER, NotebookTools, ToolError, ToolResult, sdk_server
+from .tools import MAIN_SPECS, Kind, NotebookTools
 
 if TYPE_CHECKING:
     from ..hub import Room
 
 ROTATE_AT = 0.6  # start a new Claude session when its context window is this full
-TOOL_PREFIX = f"mcp__{SERVER}__"
 NO_CLAUDE = (
     "The `claude` command was not found. Install Claude Code, set up its sign-in, then start Quire again."
 )
 BUSY = "Claude is working. Interrupt the turn first."
-READ_ONLY = (
-    "The notebook is in read-only mode: you can read cells and variables but not edit or run anything. "
-    "Tell the user what you would do; they can switch the mode in the side panel."
-)
-
-
-def _with_fix(error: str) -> str:
-    """Adds what to do to an error of the `claude` command that the user can fix."""
-    if any(word in error.lower() for word in ("authenticate", "oauth", "log in", "login")):
-        return (
-            f"{error}\nFix: `claude` on this machine is not signed in. Run `claude` in a terminal and "
-            "sign in with /login. On a machine that uses workload identity federation instead of a login, "
-            "do not use /login: check that its identity token is fresh. Then ask again."
-        )
-    return error
-
-
-async def _user_message(content: str | list[dict[str, Any]]) -> AsyncIterator[dict[str, Any]]:
-    """One user message in the form the SDK streams to `claude`: the only form that can carry images."""
-    yield {"type": "user", "message": {"role": "user", "content": content}, "parent_tool_use_id": None}
 
 
 class NotebookAgent:
@@ -91,32 +54,42 @@ class NotebookAgent:
         model: str | None,
         folder: Path,
         prompts: PromptStore,
-        connect: Callable[[ClaudeAgentOptions], Any] = ClaudeSDKClient,
+        connect: Connect = ClaudeSDKClient,
     ) -> None:
         self.room = room
         self.state = p.AgentState(available=cli_path is not None, reason=None if cli_path else NO_CLAUDE)
         self.turns: list[p.Turn] = []
-        self._cli_path = cli_path
         self._prompts = prompts
         self._prompt = prompts.text()  # the system prompt of this chat's Claude session
         self._model = model  # in use: `--model`, else the choice below
         self._picked: str | None = None  # the model chosen in the UI; kept in the sidecar
-        self._connect = connect
         self._sidecar = Sidecar(folder)
         self._ledger = Ledger()
-        self._session_id: str | None = None
-        self._client: Any = None
-        self._tools = NotebookTools(room)
+        self._arms = Arms(
+            room,
+            cli_path=cli_path,
+            connect=connect,
+            model=lambda: self._model,
+            mode=lambda: self.state.mode,
+            note=self._note,
+        )
+        self._tools = NotebookTools(room, start_arms=self._start_arms)
+        self._chat = Conversation(
+            room,
+            self._tools,
+            cli_path=cli_path,
+            connect=connect,
+            system_prompt=self._prompt,
+            specs=MAIN_SPECS,
+            policy=self._policy,
+            on_init=self._on_init,
+            after_change=self._changed,
+        )
         self._queue: deque[p.Turn] = deque()
         self._worker: asyncio.Task[None] | None = None
         self._current: p.Turn | None = None
-        self._interrupted = False
-        self._streamed = False  # text deltas arrived for the assistant message being received
         self._checkpoints: dict[str, TurnCheckpoint] = {}
         self._attached: dict[str, list[dict[str, Any]]] = {}  # turn id -> its files, until the turn ends
-        self._permissions: dict[str, asyncio.Future[tuple[bool, str | None]]] = {}
-        self._call_ids: dict[str, str] = {}  # tool name + arguments -> tool_use id, from the permission step
-        self._denied: set[str] = set()
         self._restore()
         self.state.model = self.state.model_choice = self._model
 
@@ -157,14 +130,14 @@ class NotebookAgent:
         # A session made with another system prompt is not resumed: the chat goes on in a new one.
         self._prompt = self._prompts.text()
         resume = chat.prompt_version == version_of(self._prompt) and chat.session_id is not None
-        self._session_id = chat.session_id if resume else None
+        self._chat.session_id = chat.session_id if resume else None
         self.state.session_turns = chat.session_turns if resume else 0
         ledger = chat.ledger if resume else SavedLedger()
         self._ledger = Ledger(primed=ledger.primed, cells=ledger.cells, variables=ledger.variables)
 
     async def _leave_chat(self) -> None:
         self._save()
-        await self._drop_client()
+        await self._chat.drop()
         if not self.turns:  # a chat nothing was asked in leaves no trace
             self.state.chats.remove(self._info())
 
@@ -175,7 +148,7 @@ class NotebookAgent:
                 self._info().id,
                 SavedChat(
                     prompt_version=version_of(self._prompt),
-                    session_id=self._session_id,
+                    session_id=self._chat.session_id,
                     session_turns=self.state.session_turns,
                     ledger=SavedLedger(primed=ledger.primed, cells=ledger.cells, variables=ledger.variables),
                     turns=list(self.turns),
@@ -219,18 +192,11 @@ class NotebookAgent:
             self._worker = asyncio.get_running_loop().create_task(self._drain())
 
     async def interrupt(self) -> None:
-        if self._current is None or self._client is None:
-            return
-        self._interrupted = True
-        for future in self._permissions.values():
-            if not future.done():
-                future.set_result((False, "The user interrupted the turn."))
-        await self._client.interrupt()
+        if self._current is not None:
+            await self._chat.interrupt()
 
     def answer_permission(self, request_id: str, allow: bool, message: str | None) -> None:
-        future = self._permissions.get(request_id)
-        if future is not None and not future.done():
-            future.set_result((allow, message))
+        self._chat.answer_permission(request_id, allow, message)
 
     def set_mode(self, mode: p.PermissionMode) -> None:
         self.state.mode = mode
@@ -246,7 +212,7 @@ class NotebookAgent:
         self.state.model_choice = model
         self.state.model = model  # the name as chosen, until Claude reports the model id on the next turn
         # A session gets its model when it starts: the next turn resumes this one with the new model.
-        await self._drop_client()
+        await self._chat.drop()
         self._save()
         self._publish_state()
 
@@ -297,10 +263,38 @@ class NotebookAgent:
         self._publish(turn)
         self._save()
 
+    # ---- arms ----
+    @property
+    def arm_turns(self) -> list[p.Turn]:
+        return self._arms.turns
+
+    async def decide_arms(self, action: str, group: str, arm: str | None) -> None:
+        await self._arms.decide(action, group, arm)
+
+    async def halt_arms(self) -> None:
+        await self._arms.stop()
+
+    async def _start_arms(self, goal: str, listed: list[dict[str, str]], asking: str | None) -> str:
+        turn = None if self._current is None else self._current.id
+        return await self._arms.start(goal, listed, origin=asking, turn=turn)
+
+    def _note(self, cell_id: str | None, turn_id: str | None, text: str) -> None:
+        """Adds a line to the answer that started a block of arms: what the user decided about it."""
+        turn = next((turn for turn in self.turns if turn.id == turn_id), None)
+        if turn is not None:
+            turn.answer = f"{turn.answer.rstrip()}\n\n{text}".strip()
+            self._publish(turn)
+            self._save()
+        nb = self.room.store.nb
+        if cell_id is not None and nb.has(cell_id) and nb.cell(cell_id).kind == "agent":
+            answer = f"{str(nb.cell(cell_id).flags.get('answer', '')).rstrip()}\n\n{text}".strip()
+            self.room.store.apply([CellMeta(id=cell_id, patch={"answer": answer})], "agent", actor=turn_id)
+
     async def close(self) -> None:
         if self._worker is not None:
             self._worker.cancel()
-        await self._drop_client()
+        await self._arms.close()
+        await self._chat.drop()
         self._save()
 
     # ---- publishing ----
@@ -331,7 +325,7 @@ class NotebookAgent:
             await self._run(self._queue.popleft())
 
     async def _run(self, turn: p.Turn) -> None:
-        self._current, self._interrupted = turn, False
+        self._current = turn
         turn.status = "running"
         self.state.busy = True
         self._checkpoints[turn.id] = TurnCheckpoint(self.room.store, turn.id)
@@ -344,9 +338,9 @@ class NotebookAgent:
         except (ClaudeSDKError, OSError) as error:
             turn.error = f"{type(error).__name__}: {error}"
             self._ledger.reset()  # Claude may not have seen the packet: send a full one next time
-            await self._drop_client()
+            await self._chat.drop()
         finally:
-            if self._interrupted:
+            if self._chat.interrupted:
                 turn.status = "interrupted"
             else:
                 turn.status = "error" if turn.error else "done"
@@ -369,7 +363,7 @@ class NotebookAgent:
         if prompt != self._prompt:
             # The user edited the system prompt. A session keeps the prompt it started with, so this chat
             # goes on in a new one.
-            if self._session_id is not None:
+            if self._chat.session_id is not None:
                 self.room.notice(
                     "The system prompt changed: Claude starts a fresh session here. "
                     "It gets the whole notebook again, but not the earlier talk."
@@ -382,252 +376,56 @@ class NotebookAgent:
             self.room.notice(
                 "Claude's context was getting full: started a fresh session with a full summary."
             )
-        resuming = self._client is None and self._session_id is not None
+        resuming = not self._chat.connected and self._chat.session_id is not None
         try:
             await self._exchange(turn)
         except ClaudeSDKError:
             if not resuming:
                 raise
             turn.error = "resume failed"
-        if resuming and turn.error and not turn.answer and not turn.tools and not self._interrupted:
+        if resuming and turn.error and not turn.answer and not turn.tools and not self._chat.interrupted:
             self.room.notice("The earlier Claude session could not be resumed: started a new one.")
             turn.error = None
             await self._forget_session()
             await self._exchange(turn)
 
     async def _exchange(self, turn: p.Turn) -> None:
-        packet, report = await self._packet(turn)
+        packet, report = await packet_for(self.room, turn, self._tools, self._ledger)
         turn.context_tokens = report.tokens
         self.room.broadcast(p.ContextMessage(report=report))
-        client = await self._connected()
         text = f"{packet}\n\n{turn.prompt}"
         files = self._attached.get(turn.id)
-        content = text if not files else [*files, {"type": "text", "text": text}]
-        await client.query(_user_message(content))
-        async for message in client.receive_response():
-            self._on_message(turn, message)
-        usage = await client.get_context_usage()
+        self._chat.model, self._chat.system_prompt = self._model, self._prompt
+        usage = await self._chat.exchange(
+            turn, text if not files else [*files, {"type": "text", "text": text}]
+        )
+        self.state.session_turns += 1
         self.state.context_used, self.state.context_max = usage.get("totalTokens"), usage.get("maxTokens")
         if turn.usage is not None:
             turn.usage.context_used, turn.usage.context_max = self.state.context_used, self.state.context_max
 
-    async def _packet(self, turn: p.Turn) -> tuple[str, p.ContextReport]:
-        room = self.room
-        session = room.session
-        alive = session is not None and session.state in ("idle", "busy")
-        fingerprints: dict[str, str] | None = None
-        inspected: dict[str, str] = {}
-        if session is not None and alive:
-            try:
-                fingerprints = await session.helper("fingerprints()")
-                for name in mentions(turn.prompt).variables:
-                    inspected[name] = format_detail(await session.helper(f"inspect({name!r})"))
-            except (KernelBusy, KernelDied, EvaluationError):
-                pass  # the packet then simply carries less; Claude can still ask through its tools
-        runtime = room.runtime()
-        kernel = runtime.kernel
-        inputs = PacketInput(
-            name=Path(room.relative).name,
-            cells=room.store.nb.cells,
-            asking=turn.cell,
-            prompt=turn.prompt,
-            kernel="not started" if kernel.state == "off" else f"{kernel.state} ({kernel.label})",
-            variables=room.variables if alive else None,
-            fingerprints=fingerprints,
-            graph=room.graph,
-            stale=set(runtime.stale),
-            running=runtime.running,
-            inspected=inspected,
-        )
-        text, sections, mode = build(inputs, self._ledger)
-        tokens = sum(section.tokens for section in sections)
-        return text, p.ContextReport(turn=turn.id, mode=mode, sections=sections, tokens=tokens, budget=BUDGET)
-
-    # ---- the Claude session ----
-    async def _connected(self) -> Any:
-        if self._client is None:
-            options = ClaudeAgentOptions(
-                cli_path=self._cli_path,
-                model=self._model,
-                system_prompt=self._prompt,
-                tools=[],  # no built-in tools: no files, no shell
-                mcp_servers={SERVER: sdk_server(self._call_tool)},
-                strict_mcp_config=True,  # none of the user's own MCP servers
-                setting_sources=[],  # none of the user's Claude Code settings, hooks or CLAUDE.md
-                env={"ENABLE_TOOL_SEARCH": "false"},
-                include_partial_messages=True,
-                can_use_tool=self._can_use_tool,
-                resume=self._session_id,
-                cwd=str(self.room.path.parent),
-            )
-            client = self._connect(options)
-            await client.connect()
-            self._client = client
-        return self._client
-
-    async def _drop_client(self) -> None:
-        client, self._client = self._client, None
-        if client is not None:
-            with contextlib.suppress(ClaudeSDKError, OSError):  # it is going away either way
-                await client.disconnect()
-
     async def _forget_session(self) -> None:
-        await self._drop_client()
-        self._session_id = None
+        await self._chat.drop()
+        self._chat.session_id = None
         self._ledger.reset()
         self.state.session_turns = 0
         self.state.context_used = None
 
-    # ---- messages from Claude ----
-    def _on_message(self, turn: p.Turn, message: Any) -> None:
-        match message:
-            case SystemMessage(subtype="init"):
-                self.state.model = message.data.get("model")
-                self.state.login = message.data.get("apiKeySource")
-                self._publish_state()
-            case StreamEvent():
-                self._on_stream(turn, message.event)
-            case AssistantMessage():
-                for block in message.content:
-                    if isinstance(block, ToolUseBlock):
-                        self._call(turn, block.id, block.name, block.input)
-                    elif isinstance(block, TextBlock) and not self._streamed:
-                        self._append(turn, "answer", block.text)
-                self._streamed = False
-            case UserMessage():
-                blocks = message.content if isinstance(message.content, list) else []
-                for block in blocks:
-                    if isinstance(block, ToolResultBlock):
-                        self._on_tool_result(turn, block)
-            case ResultMessage():
-                self._session_id = message.session_id
-                self.state.session_turns += 1
-                usage = message.usage or {}
-                turn.usage = p.Usage(
-                    input=usage.get("input_tokens", 0) + usage.get("cache_creation_input_tokens", 0),
-                    cache_read=usage.get("cache_read_input_tokens", 0),
-                    output=usage.get("output_tokens", 0),
-                )
-                if message.is_error and not self._interrupted:
-                    error = message.result or "; ".join(message.errors or []) or message.subtype
-                    if turn.answer.strip() == error.strip():
-                        turn.answer = ""  # the CLI also streamed the error as text: show it once
-                    turn.error = _with_fix(error)
+    # ---- what the conversation reports ----
+    def _on_init(self, data: dict[str, Any]) -> None:
+        self.state.model = data.get("model")
+        self.state.login = data.get("apiKeySource")
+        self._publish_state()
 
-    def _on_stream(self, turn: p.Turn, event: dict[str, Any]) -> None:
-        kind = event.get("type")
-        if kind == "content_block_start" and event.get("content_block", {}).get("type") == "text":
-            if turn.answer and not turn.answer.endswith("\n\n"):
-                self._append(turn, "answer", "\n\n")  # text after a tool call starts a new paragraph
-        elif kind == "content_block_delta":
-            delta = event.get("delta", {})
-            if delta.get("type") == "text_delta":
-                self._streamed = True
-                self._append(turn, "answer", delta.get("text", ""))
-            elif delta.get("type") == "thinking_delta":
-                self._append(turn, "thinking", delta.get("thinking", ""))
+    def _changed(self, turn: p.Turn) -> None:
+        """A tool edited the notebook or ran something."""
+        self._sync_checkpoint(turn)
+        self._publish(turn)
 
-    def _append(self, turn: p.Turn, field: Literal["answer", "thinking"], text: str) -> None:
-        if not text:
-            return
-        setattr(turn, field, getattr(turn, field) + text)
-        self.room.broadcast(p.TurnDelta(turn=turn.id, field=field, text=text))
-
-    def _call(self, turn: p.Turn, call_id: str, name: str, arguments: dict[str, Any]) -> p.ToolCall:
-        call = next((call for call in turn.tools if call.id == call_id), None)
-        if call is None:
-            call = p.ToolCall(id=call_id, name=name.removeprefix(TOOL_PREFIX), input=arguments)
-            turn.tools.append(call)
-            self.room.broadcast(p.ToolMessage(turn=turn.id, call=call))
-        return call
-
-    def _on_tool_result(self, turn: p.Turn, block: ToolResultBlock) -> None:
-        call = next((call for call in turn.tools if call.id == block.tool_use_id), None)
-        if call is None or call.status not in ("run", "wait"):
-            return  # already settled when the tool itself returned
-        if block.tool_use_id in self._denied:
-            call.status = "denied"
-        else:
-            call.status = "error" if block.is_error else "done"
-        self.room.broadcast(p.ToolMessage(turn=turn.id, call=call))
-
-    # ---- tools and permissions ----
-    @staticmethod
-    def _key(name: str, arguments: dict[str, Any]) -> str:
-        return name + json.dumps(arguments, sort_keys=True, default=str)
-
-    async def _call_tool(self, name: str, arguments: dict[str, Any]) -> ToolResult:
-        result = await self._tools.call(name, arguments)
-        turn = self._current
-        if turn is None:
-            return result
-        call_id = self._call_ids.pop(self._key(name, arguments), None)
-        call = next(
-            (
-                c
-                for c in turn.tools
-                if c.id == call_id or (call_id is None and c.name == name and c.status == "run")
-            ),
-            None,
-        )
-        if call is not None:
-            call.status = "error" if result.error else "done"
-            call.summary = result.text.splitlines()[0][:200] if result.text else ""
-            call.cell = result.cell
-            self.room.broadcast(p.ToolMessage(turn=turn.id, call=call))
-        if KINDS[name] != "read":
-            self._sync_checkpoint(turn)
-            self._publish(turn)
-        return result
-
-    async def _can_use_tool(
-        self, name: str, arguments: dict[str, Any], context: ToolPermissionContext
-    ) -> PermissionResultAllow | PermissionResultDeny:
-        short = name.removeprefix(TOOL_PREFIX)
-        turn = self._current
-        kind = KINDS.get(short)
-        if kind is None or turn is None:
-            return PermissionResultDeny(message=f"{name} is not a notebook tool.")
-        call_id = context.tool_use_id or uuid.uuid4().hex
-        self._call_ids[self._key(short, arguments)] = call_id
+    def _policy(self, kind: Kind) -> Verdict:
         mode = self.state.mode
         if kind == "read" or mode == "auto":
-            return PermissionResultAllow()
+            return "allow"
         if mode == "read":
-            self._denied.add(call_id)
-            return PermissionResultDeny(message=READ_ONLY)
-        if kind == "write":
-            return PermissionResultAllow()  # edits are proposals: the user keeps or undoes them afterwards
-        allowed, message = await self._ask_user(turn, call_id, short, arguments)
-        if allowed:
-            return PermissionResultAllow()
-        self._denied.add(call_id)
-        return PermissionResultDeny(message=message or "The user declined this run.")
-
-    async def _ask_user(
-        self, turn: p.Turn, call_id: str, tool: str, arguments: dict[str, Any]
-    ) -> tuple[bool, str | None]:
-        if tool == "run_cell":
-            try:
-                position, cell = self._tools.find(arguments.get("cell", ""))
-            except ToolError:
-                return True, None  # an unknown cell: nothing will run, the tool itself reports it
-            title, detail = f"Run cell {position}", cell.source
-        else:
-            title, detail = "Run scratch code", str(arguments.get("code", ""))
-        request = p.PermissionRequest(
-            id=uuid.uuid4().hex[:10], tool=tool, title=title, detail=detail, call=call_id
-        )
-        future: asyncio.Future[tuple[bool, str | None]] = asyncio.get_running_loop().create_future()
-        self._permissions[request.id] = future
-        call = self._call(turn, call_id, tool, arguments)
-        call.status, turn.permission = "wait", request
-        self._publish(turn)
-        try:
-            allowed, message = await future
-        finally:
-            del self._permissions[request.id]
-            turn.permission = None
-        call.status = "run" if allowed else "denied"
-        self._publish(turn)
-        return allowed, message
+            return "deny"
+        return "allow" if kind == "write" else "ask"  # edits are proposals: the user keeps or undoes them

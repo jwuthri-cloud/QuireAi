@@ -19,7 +19,10 @@ export interface NotebookState {
   cells: Cell[];
   runtime: Runtime;
   agent: AgentState;
+  /** The turns of the open chat. */
   turns: Turn[];
+  /** The work of the arms: one turn each. They are not part of any chat. */
+  arm_turns: Turn[];
   /** The context packet of each turn, by turn id. */
   reports: Readonly<Record<string, ContextReport>>;
 }
@@ -27,11 +30,14 @@ export interface NotebookState {
 /** A message arrived that the current state cannot take: the client must ask for a new snapshot. */
 export class SyncError extends Error {}
 
+/** Changes one turn, of the chat or of an arm. */
 function updateTurn(state: NotebookState, id: string, change: (turn: Turn) => Turn): NotebookState {
-  const index = state.turns.findIndex((turn) => turn.id === id);
-  const turn = state.turns[index];
-  if (turn === undefined) throw new SyncError(`no turn with id '${id}'`);
-  return { ...state, turns: state.turns.with(index, change(turn)) };
+  for (const list of ["turns", "arm_turns"] as const) {
+    const index = state[list].findIndex((turn) => turn.id === id);
+    const turn = state[list][index];
+    if (turn !== undefined) return { ...state, [list]: state[list].with(index, change(turn)) };
+  }
+  throw new SyncError(`no turn with id '${id}'`);
 }
 
 function upsert<T extends { id: string }>(items: T[], item: T): T[] {
@@ -61,8 +67,10 @@ export function reduce(state: NotebookState | null, message: ServerMessage): Not
       return { ...state, runtime: message.runtime };
     case "agent.state":
       return { ...state, agent: message.agent };
-    case "agent.turn":
-      return { ...state, turns: upsert(state.turns, message.turn) };
+    case "agent.turn": {
+      const list = message.turn.arm === null ? "turns" : "arm_turns";
+      return { ...state, [list]: upsert(state[list], message.turn) };
+    }
     case "agent.turns": {
       // Another chat is open: its turns replace the timeline, and the context reports of the others go.
       const kept = new Set(message.turns.map((turn) => turn.id));

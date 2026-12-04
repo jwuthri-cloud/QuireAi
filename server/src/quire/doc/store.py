@@ -36,6 +36,7 @@ Listener = Callable[[Batch], None]
 class NotebookStore:
     nb: Notebook
     rev: int = 0
+    check: Callable[[Notebook], None] | None = None  # raises OpError when edits leave a bad document
     _listeners: list[Listener] = field(default_factory=list)
     _leases: dict[str, str] = field(default_factory=dict)  # cell id -> holder
 
@@ -46,11 +47,16 @@ class NotebookStore:
     def apply(
         self, ops: list[Op], origin: Origin, *, actor: str | None = None, ack: str | None = None
     ) -> Batch:
-        """Applies a batch of edits atomically: a bad op undoes the ops already applied and raises OpError."""
+        """Applies a batch of edits atomically: a bad op undoes the ops already applied and raises OpError.
+
+        So does a batch that `check` refuses, for example one that would split a block of arms.
+        """
         undo: list[Op] = []
         try:
             for op in ops:
                 undo = apply(self.nb, op) + undo
+            if self.check is not None:
+                self.check(self.nb)
         except (OpError, KeyError) as error:
             for op in undo:
                 apply(self.nb, op)

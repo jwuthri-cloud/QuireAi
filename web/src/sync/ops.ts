@@ -1,6 +1,6 @@
 /** Applies document ops exactly as the server does (`doc/ops.py: apply`), without mutating the input. */
 
-import type { Cell, Op, Output, QuireFlags } from "../protocol/types";
+import type { ArmRef, Cell, Op, Output, QuireFlags } from "../protocol/types";
 
 export const QUIRE = "quire";
 
@@ -14,6 +14,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export function flagsOf(cell: Cell): QuireFlags {
   const flags = cell.metadata[QUIRE];
   return isRecord(flags) ? (flags as QuireFlags) : {};
+}
+
+/** The cell as a cell of that arm, or as a cell of no arm (null). A copy is never the header of a block. */
+export function withArm(cell: Cell, arm: ArmRef | null): Cell {
+  const { arm: _arm, arms: _arms, ...flags } = flagsOf(cell);
+  const { [QUIRE]: _flags, ...metadata } = cell.metadata;
+  const quire = arm === null ? flags : { ...flags, arm };
+  return { ...cell, metadata: Object.keys(quire).length === 0 ? metadata : { ...metadata, [QUIRE]: quire } };
 }
 
 const SURROGATE = /[\uD800-\uDFFF]/;

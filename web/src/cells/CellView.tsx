@@ -16,7 +16,10 @@ export type CellMark = "running" | "queued" | "stale" | null;
 
 export interface CellViewProps {
   cell: Cell;
-  /** 1-based place in the notebook: `@3` in a prompt means the cell at position 3. */
+  /**
+   * 1-based place in the notebook: `@3` in a prompt means the cell at position 3. A cell of an arm has
+   * the place it gets when its arm is kept; `@` never points into an arm.
+   */
   position: number;
   /** Local text not yet on the server, if any. */
   draft: string | undefined;
@@ -171,9 +174,15 @@ export const CellView = memo(function CellView(props: CellViewProps) {
         if (!selected) actions.select(cell.id);
       }}
     >
-      <span className="cell-pos" title={`Cell ${position}. In a question to Claude, @${position} points at it.`}>
-        @{position}
-      </span>
+      {flagsOf(cell).arm === undefined ? (
+        <span className="cell-pos" title={`Cell ${position}. In a question to Claude, @${position} points at it.`}>
+          @{position}
+        </span>
+      ) : (
+        <span className="cell-pos" title={`Cell ${position} once this arm is kept. Until then, @ in a question does not point into an arm.`}>
+          #{position}
+        </span>
+      )}
       <Gutter cell={cell} mark={mark} />
       <div className="cell-body">
         {proposal !== undefined && proposalTurn !== undefined && (

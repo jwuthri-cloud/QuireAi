@@ -25,6 +25,7 @@ import { ClientProvider, useClientView } from "../sync/store";
 import { Notebook } from "./Notebook";
 import { Banners, Notices } from "./Notices";
 import { Toolbar } from "./Toolbar";
+import { blockOf, mainCells, visibleCells } from "./arms";
 import { TopBar } from "./TopBar";
 import { commandKey, globalKey } from "./keyboard";
 import { INITIAL_UI, type UiActions, UiActionsContext, type UiState, reduceUi } from "./ui";
@@ -67,9 +68,10 @@ function remember(key: string, open: boolean): void {
 function mentionData(state: NotebookState | null): MentionData {
   if (state === null) return { cells: [], variables: [] };
   return {
-    cells: state.cells.map((cell, index) => ({
+    // `@3` names a cell outside the arms: a block of arms is one cell.
+    cells: mainCells(state.cells).map((cell, index) => ({
       position: index + 1,
-      label: `${cell.kind} · ${cell.source.split("\n")[0]!.slice(0, 60)}`,
+      label: `${blockOf(cell) === null ? cell.kind : "arms"} · ${cell.source.split("\n")[0]!.slice(0, 60)}`,
     })),
     variables: state.runtime.variables.map((variable) => ({
       name: variable.name,
@@ -138,6 +140,7 @@ export function NotebookPage({ path }: { path: string }) {
       inspect: (turn) => dispatch({ type: "inspect", turn }),
       setPalette: (open) => dispatch({ type: "palette", open }),
       setPromptEditor: (open) => dispatch({ type: "prompt", open }),
+      showTab: (group, arm) => dispatch({ type: "tab", group, arm }),
       run(command, cell) {
         const { view: now, ui: current } = live.current;
         if (now.state === null) return;
@@ -181,8 +184,12 @@ export function NotebookPage({ path }: { path: string }) {
     if (ids.includes(ui.selected)) return;
     const was = before.indexOf(ui.selected);
     // Not seen before: a cell this page just inserted, which the server has not echoed yet.
-    if (was !== -1) dispatch({ type: "select", id: ids[Math.min(was, ids.length - 1)] ?? null });
-  }, [cells, ui.selected]);
+    if (was === -1) return;
+    // The cell that took its place, if it is on the page; else the nearest one that is.
+    const shown = new Set(visibleCells(cells, ui.tabs).map((cell) => cell.id));
+    const next = ids.slice(was).find((id) => shown.has(id)) ?? ids.slice(0, was).findLast((id) => shown.has(id));
+    dispatch({ type: "select", id: next ?? null });
+  }, [cells, ui.selected, ui.tabs]);
 
   useEffect(() => {
     let chord: { key: string; at: number } | null = null;

@@ -6,6 +6,8 @@ them, so concurrent executions never steal each other's messages.
 Introspection (`evaluate`) runs on a kernel subshell when the kernel has them (ipykernel 7+), so the
 agent can look at variables while a cell is running. Without subshells it waits for the main shell
 and raises KernelBusy after a short timeout.
+
+A request can name an arm (see kernel_helper): it then runs with that arm's variables.
 """
 
 import ast
@@ -18,6 +20,7 @@ from typing import Any, Literal
 from jupyter_client import AsyncKernelManager
 
 from .interpreter import Interpreter, InterpreterSpecs, require_ipykernel
+from .kernel_helper import ARM_KEY
 
 KernelState = Literal["starting", "idle", "busy", "dead"]
 IopubHandler = Callable[[str, dict[str, Any]], None]
@@ -29,6 +32,7 @@ _INSTALL_HELPER = (
     f"_m = _t.ModuleType({HELPER_MODULE!r})\n"
     f"exec(compile({_HELPER_SOURCE!r}, {HELPER_MODULE!r}, 'exec'), _m.__dict__)\n"
     f"_s.modules[{HELPER_MODULE!r}] = _m\n"
+    "_m.install()\n"
     "del _s, _t, _m\n"
 )
 
@@ -154,13 +158,24 @@ class KernelSession:
         if future is not None and not future.done():
             future.set_result(message["content"])
 
-    def _send(self, channel: Any, msg_type: str, content: dict[str, Any], subshell: str | None) -> str:
-        message = self._kc.session.msg(msg_type, content)
+    def _send(
+        self,
+        channel: Any,
+        msg_type: str,
+        content: dict[str, Any],
+        subshell: str | None,
+        metadata: dict[str, Any] | None = None,
+    ) -> str:
+        message = self._kc.session.msg(msg_type, content, metadata=metadata)
         if subshell is not None:
             message["header"]["subshell_id"] = subshell
         msg_id = message["header"]["msg_id"]
         self._replies[msg_id] = asyncio.get_running_loop().create_future()
         channel.send(message)
+        # A zmq socket tells its reader about new messages once (its file descriptor is edge-triggered),
+        # and sending on the socket can use up that one signal for a reply that is just arriving. The
+        # reply then stays unread for ever. Reading the socket's EVENTS option makes pyzmq look again.
+        _ = channel.socket.EVENTS
         return msg_id
 
     async def _request(self, channel: Any, msg_type: str, content: dict[str, Any]) -> dict[str, Any]:
@@ -180,11 +195,13 @@ class KernelSession:
         store_history: bool = True,
         user_expressions: dict[str, str] | None = None,
         on_subshell: bool = False,
+        arm: str | None = None,
     ) -> dict[str, Any]:
         """Runs code and returns the kernel's execute_reply content, after all its output has arrived.
 
         `silent` hides all output and never counts as a run. `store_history=False` keeps output but
-        leaves the execution counter and the input history alone (used for scratch runs).
+        leaves the execution counter and the input history alone (used for scratch runs). With `arm`,
+        the code runs with that arm's variables instead of the notebook's.
         """
         if self._kc is None:
             raise KernelDied("the kernel is not running")
@@ -194,7 +211,9 @@ class KernelSession:
             "store_history": store_history and not silent,
             "user_expressions": user_expressions or {},
             "allow_stdin": False,
-            "stop_on_error": True,
+            # The executor stops the runs queued behind an error itself. The kernel's own rule would
+            # also drop a request that arrives just after one, such as the next run of another arm.
+            "stop_on_error": False,
         }
         subshell = self._subshell if on_subshell else None
         idle = asyncio.Event()
@@ -205,7 +224,8 @@ class KernelSession:
             elif on_iopub is not None:
                 on_iopub(msg_type, message)
 
-        msg_id = self._send(self._kc.shell_channel, "execute_request", content, subshell)
+        metadata = None if arm is None else {ARM_KEY: arm}
+        msg_id = self._send(self._kc.shell_channel, "execute_request", content, subshell, metadata)
         self._handlers[msg_id] = route
         counts = subshell is None and not silent
         if counts:
@@ -223,9 +243,12 @@ class KernelSession:
                 if self._running == 0 and self.state == "busy":
                     self._set_state("idle")
 
-    async def evaluate(self, expression: str, *, timeout: float = 5.0) -> Any:
-        """Evaluates an expression that returns a JSON string, without touching history or outputs."""
-        call = self.execute("", silent=True, user_expressions={"r": expression}, on_subshell=True)
+    async def evaluate(self, expression: str, *, timeout: float | None = 5.0, on_main: bool = False) -> Any:
+        """Evaluates an expression that returns a JSON string, without touching history or outputs.
+
+        `on_main` runs it on the main shell, in turn with the cells: for calls that change kernel state.
+        """
+        call = self.execute("", silent=True, user_expressions={"r": expression}, on_subshell=not on_main)
         try:
             reply = await asyncio.wait_for(call, timeout)
         except TimeoutError:
@@ -235,6 +258,7 @@ class KernelSession:
             raise EvaluationError(f"{result.get('ename')}: {result.get('evalue')}")
         return json.loads(ast.literal_eval(result["data"]["text/plain"]))
 
-    async def helper(self, call: str, *, timeout: float = 5.0) -> Any:
+    async def helper(self, call: str, *, timeout: float | None = 5.0, on_main: bool = False) -> Any:
         """Calls a function of the injected helper, for example helper("variables()")."""
-        return await self.evaluate(f"__import__({HELPER_MODULE!r}).{call}", timeout=timeout)
+        expression = f"__import__({HELPER_MODULE!r}).{call}"
+        return await self.evaluate(expression, timeout=timeout, on_main=on_main)

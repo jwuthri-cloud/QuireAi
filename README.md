@@ -143,15 +143,48 @@ removes the file. Claude Code keeps the prompt a session started with, so after 
 in a fresh Claude session from its next question: Claude gets the whole notebook again, but not the
 earlier talk. Quire does not load `CLAUDE.md` or your Claude Code settings.
 
+### Arms: try several approaches side by side
+
+Ask for it in a cell or in the panel: "try 3 approaches to flag the outliers: z-score, IQR, MAD", or
+just "try 3 approaches for the outliers" and Claude picks them. You get one block with a tab per arm.
+Each arm is a separate Claude with its own cells and its own copy of the kernel's variables, so the
+arms do not overwrite each other, and your notebook does not change until you keep one.
+
+- **A tab** shows the arm's state, what Claude did, its verdict, and its cells with their outputs. You
+  can edit and run a cell in a tab: it runs with that arm's variables.
+- **Keep this arm** makes its cells normal cells and applies what it changed to your variables (no
+  re-run). The other arms are removed. **Discard all** removes the block. **Stop** halts one arm.
+- In **Ask** mode you approve the block once; the arms then work in their tabs without asking again.
+  In **Read** mode Claude cannot start arms.
+- 2 to 4 arms per block, one block working at a time. `@3` counts a block as one cell. A cell in a tab
+  shows `#4`: the place it gets when its arm is kept.
+- A cell you add or paste in a tab belongs to that arm. A deleted cell of an arm comes back in its arm.
+- The arms work under Quire's own instructions for arms. Your own system prompt is for the chat.
+
+What an arm shares with your notebook, because it is the same kernel:
+
+| Not shared (until you keep the arm) | Shared |
+|---|---|
+| names it binds, rebinds or deletes | objects changed in place (`df["x"] = ...`, `items.append(...)`): Quire warns on the tab when the shape of one of your variables changed |
+| its cells | module state (`random.seed`, `plt.rcParams`, the working folder), files, GPU memory |
+| | names that start with `_`, and IPython's `In`, `Out`, `_` |
+
+The agents think at the same time, but one kernel runs one cell at a time: the cells of all arms take
+turns with each other and with yours. After a kernel restart an arm's cells and verdict are still
+there, its variables are not: keeping it then keeps the cells only.
+
+In the `.ipynb` a block is ordinary cells: a summary cell, then the cells of each arm, marked in
+`metadata.quire`. Any notebook program opens it.
+
 ## Project layout
 
 ```
 server/     Python: Starlette + jupyter_client + claude-agent-sdk
   src/quire/
-    agent/    Claude session, tools, prompt, attachments
+    agent/    Claude conversations (the chat, the arms), tools, prompts, attachments
     context/  context packet: cells, variables, token budget
-    doc/      notebook model, .ipynb I/O, checkpoints
-    kernel/   kernel lifecycle and execution
+    doc/      notebook model, .ipynb I/O, checkpoints, blocks of arms
+    kernel/   kernel lifecycle, execution, variables per arm
 web/        React + TypeScript + Vite, CodeMirror 6, plain CSS tokens
 examples/   demo.ipynb, a small notebook to try
 spikes/     de-risking scripts (Agent SDK, kernel protocol)

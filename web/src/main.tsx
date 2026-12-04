@@ -7,6 +7,7 @@ import "./styles/themes.css";
 import "./styles/base.css";
 import "./styles/notebook.css";
 import "./styles/agent.css";
+import "./styles/arms.css";
 import "./styles/editor.css";
 import "./styles/app.css";
 import "katex/dist/katex.min.css";

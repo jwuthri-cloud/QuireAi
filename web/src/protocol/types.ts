@@ -50,6 +50,37 @@ export interface QuireFlags {
   /** Agent cells: the final answer and how the last turn ended. */
   answer?: string;
   status?: string;
+  /** The header cell of a block of arms: what the block is for, and its arms. */
+  arms?: ArmsBlock;
+  /** A cell of an arm: the block and the arm it belongs to. Its cells follow the header, arm after arm. */
+  arm?: ArmRef;
+}
+
+/** One arm of a block of arms. `group` is the block's id. */
+export interface ArmRef {
+  group: string;
+  id: string;
+}
+
+export interface ArmInfo {
+  /** "a", "b", ...: shown as a capital letter. */
+  id: string;
+  title: string;
+  instruction: string;
+  status: "running" | "done" | "error" | "stopped";
+  /** Claude's last words in the arm: what it did and found. */
+  verdict: string;
+  /** Notebook variables the arm changed in place. */
+  leaked: string[];
+}
+
+/** Several approaches to one request, side by side: each arm has its own cells and its own variables. */
+export interface ArmsBlock {
+  id: string;
+  goal: string;
+  /** The agent cell that asked for it. */
+  origin: string | null;
+  arms: ArmInfo[];
 }
 
 // ---------------------------------------------------------------- ops
@@ -93,6 +124,8 @@ export interface Runtime {
   /** Id of the cell that runs now, or "scratch" for an agent scratch run. */
   running: string | null;
   queued: string[];
+  /** "<block id>/<arm id>" of each arm whose variables exist in the kernel. */
+  arms: string[];
   stale: string[];
   dirty: boolean;
   external_change: boolean;
@@ -174,6 +207,8 @@ export interface Turn {
   id: string;
   /** The agent cell that asked, or null for a side-panel message. */
   cell: string | null;
+  /** Set for the work of one arm: shown on that arm's tab, not in the chat. */
+  arm: ArmRef | null;
   prompt: string;
   attachments: AttachmentInfo[];
   status: TurnStatus;
@@ -249,7 +284,8 @@ export type ClientMessage =
   | { t: "agent.model"; model: string | null }
   | { t: "agent.new" }
   | { t: "agent.chat"; chat: string }
-  | { t: "checkpoint"; turn: string; action: "keep" | "undo"; cells: string[] | null; force: boolean };
+  | { t: "checkpoint"; turn: string; action: "keep" | "undo"; cells: string[] | null; force: boolean }
+  | { t: "arms"; action: "stop" | "keep" | "discard"; group: string; arm: string | null };
 
 // ---------------------------------------------------------------- server -> browser
 
@@ -262,6 +298,8 @@ export interface Snapshot {
   runtime: Runtime;
   agent: AgentState;
   turns: Turn[];
+  /** The work of each arm of the blocks started since Quire started. */
+  arm_turns: Turn[];
 }
 
 export interface OpsMessage {

@@ -8,10 +8,11 @@ Only the document is covered. What the turn ran in the kernel cannot be undone.
 """
 
 from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Literal
 
-from .model import Cell, CellKind
-from .ops import CellDelete, CellInsert, CellKindSet, CellMove, CellSource, Op
+from . import arms
+from .model import QUIRE, Cell, CellKind
+from .ops import CellDelete, CellInsert, CellKindSet, CellMove, CellSource, Op, OpError
 from .store import Conflict, NotebookStore
 
 Change = Literal["created", "edited", "deleted"]
@@ -30,14 +31,15 @@ class Tracked:
 
 
 class TurnCheckpoint:
-    def __init__(self, store: NotebookStore, turn_id: str) -> None:
+    def __init__(self, store: NotebookStore, turn_id: str, flags: dict[str, Any] | None = None) -> None:
         self.store = store
         self.turn_id = turn_id
+        self.flags = flags  # Quire settings of every cell this turn creates (an arm's cells carry its tag)
         self.tracked: dict[str, Tracked] = {}
 
     # ---- edits made by the agent ----
     def insert(self, index: int, kind: CellKind, source: str) -> Cell:
-        cell = Cell(kind=kind, source=source)
+        cell = Cell(kind=kind, source=source, metadata={QUIRE: dict(self.flags)} if self.flags else {})
         self._apply([CellInsert(index=index, cell=cell)])
         self.tracked[cell.id] = Tracked(cell.id, "created", None, None, self.store.nb.cell(cell.id).rev)
         return cell
@@ -81,8 +83,12 @@ class TurnCheckpoint:
             if ops is None:
                 entry.state = "conflict"
                 continue
-            if ops:
-                self.store.apply(ops, "system", actor=self.turn_id)
+            try:
+                if ops:
+                    self.store.apply(ops, "system", actor=self.turn_id)
+            except OpError:  # the cell's old place is taken, for example by a block of arms
+                entry.state = "conflict"
+                continue
             entry.state = "undone"
 
     def _undo_ops(self, entry: Tracked, force: bool) -> list[Op] | None:
@@ -90,7 +96,8 @@ class TurnCheckpoint:
         nb = self.store.nb
         if entry.change == "deleted":
             assert entry.before is not None and entry.before_index is not None
-            return [CellInsert(index=min(entry.before_index, len(nb.cells)), cell=entry.before)]
+            index = arms.outside(nb.cells, min(entry.before_index, len(nb.cells)))
+            return [CellInsert(index=index, cell=entry.before)]
         if not nb.has(entry.cell_id):
             return []  # the user already removed it
         if nb.cell(entry.cell_id).rev != entry.after_rev and not force:

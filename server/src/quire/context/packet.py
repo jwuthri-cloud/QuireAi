@@ -48,6 +48,7 @@ class PacketInput:
     stale: set[str] = field(default_factory=set)
     running: str | None = None
     inspected: dict[str, str] = field(default_factory=dict)  # `$name` mentions -> detail text
+    arm: str | None = None  # the packet is for an arm, named like this: `cells` is that arm's view
 
 
 def mentions(prompt: str) -> Mentions:
@@ -111,6 +112,11 @@ def _notes(inputs: PacketInput, hidden: int, mode: Mode) -> ContextSection:
     asking = next((n for n, cell in enumerate(inputs.cells, start=1) if cell.id == inputs.asking), None)
     if asking is not None:
         lines.append(f"You are asked from agent cell #{asking} ({inputs.asking}), marked >> in lists.")
+    elif inputs.arm is not None:
+        lines.append(
+            f"You are arm {inputs.arm}. The list is the notebook above your block, then your own cells. "
+            "The variables are your arm's own copy."
+        )
     else:
         lines.append("You are asked from the side panel, not from a cell.")
     if mode == "delta":

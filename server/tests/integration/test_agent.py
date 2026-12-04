@@ -28,7 +28,7 @@ def open_room(tmp_path, scripts, *, cli_path="/fake/claude"):
     claude = FakeClaude(scripts)
 
     def make_agent(room):
-        agent = NotebookAgent(
+        return NotebookAgent(
             room,
             cli_path=cli_path,
             model=None,
@@ -36,8 +36,6 @@ def open_room(tmp_path, scripts, *, cli_path="/fake/claude"):
             prompts=PromptStore(tmp_path / "system_prompt.md"),
             connect=claude,
         )
-        claude.agent = agent
-        return agent
 
     hub = Hub(tmp_path, make_agent)
     room = hub.room("nb.ipynb")
@@ -233,7 +231,7 @@ async def test_session_survives_a_restart_and_a_lost_session_starts_fresh(tmp_pa
     await hub.close()
 
     hub, room, tab, claude = open_room(tmp_path, [[("text", "three")]])
-    room.agent._session_id = "gone"
+    room.agent._chat.session_id = "gone"
     await room.handle(tab, p.AskMessage(prompt="third"))
     turn = await settle(room)
     assert turn.status == "done" and turn.answer == "three" and claude.connects == 2

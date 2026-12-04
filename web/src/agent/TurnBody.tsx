@@ -96,7 +96,12 @@ function PermissionCard({ request }: { request: PermissionRequest }) {
   return (
     <div className="approval" role="group" aria-label="Claude asks for your permission">
       <div className="what">{request.title}</div>
-      {request.detail !== "" && <pre className="approval-detail">{request.detail}</pre>}
+      {request.detail !== "" && (
+        // Code to run is shown as it is; the list of arms to start is text, so its lines wrap.
+        <pre className={request.tool === "start_arms" ? "approval-detail is-text" : "approval-detail"}>
+          {request.detail}
+        </pre>
+      )}
       <input
         className="approval-note"
         value={note}

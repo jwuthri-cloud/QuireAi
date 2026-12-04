@@ -14,6 +14,7 @@ from typing import Any
 import nbformat
 from nbformat import v4
 
+from . import arms
 from .model import QUIRE, Cell, Notebook
 
 AGENT_MARK = "✦"
@@ -104,7 +105,9 @@ def read(path: Path) -> tuple[Notebook, str]:
         # nbformat 4.5 introduced cell ids, which every Quire op relies on.
         node = v4.upgrade(node, from_version=4, from_minor=node.nbformat_minor)
     nbformat.validate(node)
-    return from_nbformat(node), _digest(data)
+    notebook = from_nbformat(node)
+    arms.repair(notebook)  # another program may have moved or removed cells of a block of arms
+    return notebook, _digest(data)
 
 
 def write(path: Path, nb: Notebook, expected_digest: str | None, *, overwrite: bool = False) -> str:
