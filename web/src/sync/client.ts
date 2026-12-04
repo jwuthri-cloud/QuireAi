@@ -9,6 +9,7 @@
 import type {
   ArmRef,
   Attachment,
+  BackendId,
   Cell,
   CellKind,
   ClientMessage,
@@ -500,6 +501,11 @@ export class NotebookClient {
   /** The Claude model from the next turn on; null = the default of the user's Claude Code. */
   setModel(model: string | null): void {
     this.act({ t: "agent.model", model });
+  }
+
+  /** Run the open chat on another agent. A chat with turns keeps its agent: a new chat opens. */
+  setBackend(backend: BackendId): void {
+    this.act({ t: "agent.backend", backend });
   }
 
   /** A new, empty chat with a new Claude session. The chat that was open stays in the list. */

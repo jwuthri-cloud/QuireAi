@@ -1,4 +1,4 @@
-/** The side panel's message box, with what Claude may do and which model answers.
+/** The side panel's message box, with what the agent may do, which agent runs the chat and which model.
  * Enter sends; Shift+Enter makes a new line; Shift+Tab switches the mode; `/clear` starts a new chat.
  * Images and text files go with a message: the paperclip, a paste, or a drop on the box. */
 
@@ -7,23 +7,15 @@ import { type RefObject, useRef, useState } from "react";
 import { CodeEditor, type EditorHandle } from "../editor/CodeEditor";
 import type { MentionData } from "../editor/mentions";
 import { type Draft, readAttachment } from "../lib/attachments";
-import type { AgentState, PermissionMode } from "../protocol/types";
+import type { AgentState, BackendId, PermissionMode } from "../protocol/types";
 import { useClient } from "../sync/store";
+import { agentLabel, agentOptions, modelChoices } from "./backends";
 import { FileChip } from "./FileChip";
 
 const MODES: { mode: PermissionMode; label: string; title: string }[] = [
   { mode: "read", label: "Read", title: "Claude may read cells, outputs and variables. No edits, no runs." },
   { mode: "ask", label: "Ask", title: "Claude asks before it runs code. You keep or undo its edits." },
   { mode: "auto", label: "Auto", title: "Claude edits and runs without asking. You can undo its edits." },
-];
-
-/** Names the `claude` command resolves itself; "" is the default of the user's Claude Code. */
-const MODELS: { value: string; label: string }[] = [
-  { value: "", label: "Default model" },
-  { value: "fable", label: "Fable" },
-  { value: "opus", label: "Opus" },
-  { value: "sonnet", label: "Sonnet" },
-  { value: "haiku", label: "Haiku" },
 ];
 
 interface ComposerProps {
@@ -54,8 +46,7 @@ export function Composer({ agent, editor, mentions }: ComposerProps) {
     }
   };
   const choice = agent.model_choice ?? "";
-  // A model given with `quire --model` may be none of the names above: list it too.
-  const models = MODELS.some((model) => model.value === choice) ? MODELS : [...MODELS, { value: choice, label: choice }];
+  const models = modelChoices(agent);
 
   const send = (): boolean => {
     const prompt = text.current.trim();
@@ -106,7 +97,9 @@ export function Composer({ agent, editor, mentions }: ComposerProps) {
         ref={editor}
         flavor="prompt"
         initialText=""
-        placeholder={agent.available ? "Ask about this notebook. @ cell, $ variable" : "Claude is not available"}
+        placeholder={
+          agent.available ? "Ask about this notebook. @ cell, $ variable" : `${agentLabel(agent)} is not available`
+        }
         mentions={mentions}
         onChange={(value) => {
           text.current = value;
@@ -145,7 +138,21 @@ export function Composer({ agent, editor, mentions }: ComposerProps) {
         </div>
         <select
           className="model-pick"
-          aria-label="Claude model"
+          aria-label="Agent"
+          title={agentOptions(agent).find((option) => option.value === agent.backend)?.title}
+          value={agent.backend}
+          disabled={agent.busy}
+          onChange={(event) => client.setBackend(event.target.value as BackendId)}
+        >
+          {agentOptions(agent).map((option) => (
+            <option key={option.value} value={option.value} title={option.title}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+        <select
+          className="model-pick"
+          aria-label={`${agentLabel(agent)} model`}
           title="The model that answers, from the next question on. The conversation stays."
           value={choice}
           disabled={agent.busy || !agent.available}
