@@ -10,6 +10,7 @@ from quire.agent.prompt import PromptStore
 from quire.agent.session import NotebookAgent
 from quire.doc import arms, ipynb
 from quire.doc.model import Cell, Notebook
+from quire.doc.ops import CellSource
 from quire.hub import Connection, Hub
 
 from .fakes import PLAIN_OUTPUT, FakeClaude, drain
@@ -271,3 +272,34 @@ async def test_the_chat_sees_a_block_as_one_cell_and_cannot_change_it(tmp_path):
     assert f"added:\n#3 {header.id} markdown" in prompt and "A loop gives [6, 2, 4]." in prompt
     assert "## Mentioned in the prompt" in prompt and "**C · map** (done)\n\nC is done." in prompt
     await hub.close()
+
+
+async def test_the_user_makes_a_block_by_hand_with_no_agent_in_any_mode(tmp_path):
+    hub, room, tab, claude = open_room(tmp_path, [], {})
+    await asyncio.gather(*await room.run_cells(["load"]))
+    await room.handle(tab, p.ModeMessage(mode="read"))  # read mode only restricts agents
+    await room.handle(tab, p.ArmsMessage(action="new", group="mine", cell="load"))
+    header, block = block_in(room)
+    assert block.id == "mine" and [arm.title for arm in block.arms] == ["Arm A", "Arm B"]
+    assert room.store.nb.cells[1].id == header.id and room.runtime().arms == ["mine/a", "mine/b"]
+    assert "(done)" not in header.source  # no agent, no state
+
+    await room.handle(tab, p.ArmsMessage(action="rename", group="mine", title="double"))
+    await room.handle(tab, p.ArmsMessage(action="rename", group="mine", arm="b", title="comprehension"))
+    await room.handle(tab, p.ArmsMessage(action="add", group="mine"))
+    await room.handle(tab, p.ArmsMessage(action="new", group="mine", cell="load"))  # taken: refused
+    block = block_in(room)[1]
+    assert block.goal == "double" and [arm.title for arm in block.arms] == ["Arm A", "comprehension", "Arm C"]
+    assert len(arms.blocks(room.store.nb.cells)) == 1
+
+    a, b = (arms.arm_view(room.store.nb.cells, "mine", arm)[-1] for arm in "ab")
+    room.store.apply([CellSource(id=a.id, source="rows = rows * 2")], "user")
+    room.store.apply([CellSource(id=b.id, source="doubled = [row * 2 for row in rows]")], "user")
+    await asyncio.gather(*await room.run_cells([a.id, b.id]))
+    assert await names(room) == {"rows"} and "doubled" in await names(room, "mine/b")
+
+    await room.handle(tab, p.ArmsMessage(action="keep", group="mine", arm="b"))
+    assert [cell.id for cell in room.store.nb.cells] == ["load", b.id, "ask", "tail"]
+    assert "doubled" in await names(room) and room.runtime().arms == []
+    await hub.close()
+    nbformat.validate(nbformat.read(tmp_path / "nb.ipynb", as_version=4))

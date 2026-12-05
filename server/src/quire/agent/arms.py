@@ -203,13 +203,78 @@ class Arms:
         store.apply(ops, "agent", actor=turn.id)
 
     # ---- the user's decisions ----
-    async def decide(self, action: str, group: str, arm: str | None) -> None:
+    async def decide(self, message: p.ArmsMessage) -> None:
+        action, group, arm = message.action, message.group, message.arm
         if action == "stop":
             await self.stop(group, arm)
         elif action == "discard":
             await self._discard(group)
+        elif action == "new":
+            await self._new(group, message.cell)
+        elif action == "add":
+            await self._add(group)
+        elif action == "rename":
+            self._rename(group, arm, (message.title or "").strip())
         elif arm is not None:
             await self._keep(group, arm)
+
+    # ---- blocks the user makes by hand: no agent, so no instruction, verdict or turn ----
+    async def _new(self, group: str, below: str | None) -> None:
+        """Makes block `group` below cell `below` (after its block, if it is in one): two empty arms."""
+        store = self.room.store
+        cells = store.nb.cells
+        if not group or len(group) > 32 or any(block.id == group for _, block in arms.blocks(cells)):
+            self.room.notice("That block of arms could not be made.")
+            return
+        index = len(cells)
+        if below is not None and store.nb.has(below):
+            at = store.nb.index_of(below)
+            member = arms.member_of(cells[at])
+            at = arms.header_index(cells, member[0]) if member is not None else at
+            index = arms.end_of(cells, at) + 1
+        block = arms.Block(
+            id=group, goal="New arms", arms=[_manual(letter) for letter in LETTERS[: arms.MIN_ARMS]]
+        )
+        header = Cell(
+            kind="markdown", source=arms.render(block), metadata={QUIRE: {arms.ARMS: block.model_dump()}}
+        )
+        made = [header, *(_member(group, arm.id) for arm in block.arms)]
+        store.apply([CellInsert(index=index + n, cell=cell) for n, cell in enumerate(made)], "user")
+        await self._fork(block.id, [arm.id for arm in block.arms])
+
+    async def _add(self, group: str) -> None:
+        block = self._block(group)
+        if block is None or len(block.arms) >= arms.MAX_ARMS:
+            return
+        letter = next(letter for letter in LETTERS if all(arm.id != letter for arm in block.arms))
+        block.arms.append(_manual(letter))
+        store = self.room.store
+        header = store.nb.cells[arms.header_index(store.nb.cells, group)]
+        end = arms.end_of(store.nb.cells, arms.header_index(store.nb.cells, group)) + 1
+        store.apply(
+            [*_header_ops(header.id, block), CellInsert(index=end, cell=_member(group, letter))], "user"
+        )
+        await self._fork(group, [letter])
+
+    def _rename(self, group: str, arm: str | None, title: str) -> None:
+        block = self._block(group)
+        if block is None or not title or (arm is not None and all(entry.id != arm for entry in block.arms)):
+            return
+        if arm is None:
+            block.goal = title
+        else:
+            block.arm(arm).title = title
+        store = self.room.store
+        store.apply(_header_ops(store.nb.cells[arms.header_index(store.nb.cells, group)].id, block), "user")
+
+    async def _fork(self, group: str, ids: list[str]) -> None:
+        """Gives new arms their own copy of the notebook's variables, as they are now."""
+        try:
+            await self.room.ensure_kernel()
+            assert self.room.executor is not None
+            await self.room.executor.fork([arms.key(group, arm) for arm in ids])
+        except (KernelDied, EvaluationError) as error:
+            self.room.notice(f"The arms have no variables of their own: {error}")
 
     async def stop(self, group: str | None = None, arm: str | None = None) -> None:
         """Stops arms that are working: one arm, the arms of one block, or every arm."""
@@ -290,3 +355,18 @@ class Arms:
             if run.task is not None:
                 run.task.cancel()
             await run.conversation.drop()
+
+
+def _manual(letter: str) -> arms.Arm:
+    return arms.Arm(id=letter, title=f"Arm {letter.upper()}", instruction="", status="done")
+
+
+def _member(group: str, arm: str) -> Cell:
+    return Cell(kind="code", source="", metadata={QUIRE: {arms.ARM: arms.tag(group, arm)}})
+
+
+def _header_ops(header: str, block: arms.Block) -> list[CellMeta | CellSource]:
+    return [
+        CellMeta(id=header, patch={arms.ARMS: block.model_dump()}),
+        CellSource(id=header, source=arms.render(block)),
+    ]

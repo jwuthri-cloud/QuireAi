@@ -323,8 +323,8 @@ class NotebookAgent:
     def arm_turns(self) -> list[p.Turn]:
         return self._arms.turns
 
-    async def decide_arms(self, action: str, group: str, arm: str | None) -> None:
-        await self._arms.decide(action, group, arm)
+    async def decide_arms(self, message: p.ArmsMessage) -> None:
+        await self._arms.decide(message)
 
     async def halt_arms(self) -> None:
         await self._arms.stop()

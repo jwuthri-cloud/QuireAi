@@ -177,6 +177,35 @@ describe("commands around a block of arms", () => {
   });
 });
 
+describe("a block made by hand", () => {
+  it("is asked of the server below the selected cell, or at the end", async () => {
+    const below = (await command("cell.arms-below", "load")).sent;
+    expect(below).toMatchObject([{ t: "arms", action: "new", cell: "load" }]);
+    expect((below[0] as { group: string }).group).toMatch(/^[0-9a-f]{8}$/);
+    expect((await command("cell.arms-below", "")).sent).toMatchObject([{ t: "arms", action: "new", cell: null }]);
+  });
+
+  it("has no agent's brief, state or verdict, and can get more arms up to four", () => {
+    const manual: ArmsBlock = {
+      id: "g1",
+      goal: "New arms",
+      origin: null,
+      arms: ["a", "b"].map((id) => ({ id, title: `Arm ${id.toUpperCase()}`, instruction: "", status: "done", verdict: "", leaked: [] })),
+    };
+    const head = makeCell("head", { kind: "markdown", metadata: { quire: { arms: manual } } });
+    const html = render(reduce(null, makeSnapshot([head, member("a1", "a"), member("b1", "b")], { runtime: { ...RUNTIME, arms: ["g1/a", "g1/b"] } })));
+    expect(html).toContain("New arms");
+    expect(html).toContain("+ Arm");
+    expect(html).toContain("Keep this arm");
+    expect(html).toContain(">1 cell<");
+    expect(html).not.toContain("done");
+    expect(html).not.toContain("arms-task");
+    expect(html).not.toContain("dot");
+    const full = { ...manual, arms: ["a", "b", "c", "d"].map((id) => ({ ...manual.arms[0]!, id })) };
+    expect(render(reduce(null, makeSnapshot([{ ...head, metadata: { quire: { arms: full } } }])))).not.toContain("+ Arm");
+  });
+});
+
 describe("the work of an arm", () => {
   const work = makeTurn("w1", { arm: { group: "g1", id: "a" }, prompt: "use a for loop" });
 
@@ -241,7 +270,7 @@ describe("a block of arms on the page", () => {
     const html = render(working);
     expect(html).toContain('role="tablist"');
     expect(html.match(/role="tab"/g)).toHaveLength(2);
-    expect(html).toMatch(/aria-selected="true"[^>]*>.*?<span class="arms-letter">A<\/span>loop/);
+    expect(html).toMatch(/aria-selected="true"[^>]*>.*?<span class="arms-letter">A<\/span><span[^>]*>loop/);
     expect(html).toContain("double the rows");
     expect(html).toContain("done in 12 s · 2 cells");
     expect(html).toContain("<strong>[6, 2, 4]</strong>"); // its verdict
