@@ -9,7 +9,8 @@ const TAB_KEY = "quire.drawer";
 /** The open tab that the two kept values stand for, or null for a closed drawer. */
 export function parseDrawer(open: string | null, tab: string | null): DrawerTab | null {
   if (open !== "shown") return null;
-  return tab === "variables" ? "variables" : "terminal"; // no tab was kept before the drawer had tabs
+  if (tab === "variables" || tab === "debugger") return tab;
+  return "terminal"; // no tab was kept before the drawer had tabs
 }
 
 export function storedDrawer(): DrawerTab | null {

@@ -9,9 +9,10 @@ own snapshot, and an error stops only the runs queued for the same set.
 """
 
 import asyncio
+import functools
 import time
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from types import EllipsisType
 from typing import Any, Literal
@@ -50,6 +51,11 @@ class RunResult:
     leaked: list[str] = field(default_factory=list)  # arm runs: notebook variables that changed anyway
 
 
+# Runs a cell under the debugger (quire.kernel.debugger): it gets the run, starts a debug session, makes
+# the run, and ends the session.
+DebugHook = Callable[[Callable[[], Awaitable[RunResult]]], Awaitable[RunResult]]
+
+
 @dataclass
 class _Job:
     kind: Literal["cell", "scratch", "call"]
@@ -57,6 +63,7 @@ class _Job:
     arm: str | None  # the variables it runs with; None: the notebook's
     result: asyncio.Future[Any]  # a RunResult; for a call, what the helper returned
     started: asyncio.Event = field(default_factory=asyncio.Event)  # also set when it is cancelled
+    debug: DebugHook | None = None  # cells only: run it under the debugger
 
 
 class Executor:
@@ -91,13 +98,16 @@ class Executor:
         self._registry = DisplayRegistry()
         self._prints = {}
 
-    def submit(self, cell_ids: list[str]) -> list[asyncio.Future[RunResult]]:
+    def submit(self, cell_ids: list[str], debug: DebugHook | None = None) -> list[asyncio.Future[RunResult]]:
+        """Queues code cells. With `debug`, the one cell given runs under the debugger."""
+        if debug is not None and len(cell_ids) != 1:
+            raise ValueError("the debugger runs one cell at a time")
         futures = []
         for cell_id in cell_ids:
             cell = self.store.nb.cell(cell_id)
             if cell.kind != "code":
                 raise ValueError(f"cell {cell_id!r} is not a code cell")
-            futures.append(self._enqueue("cell", cell_id, key_of(cell)))
+            futures.append(self._enqueue("cell", cell_id, key_of(cell), debug))
         return futures
 
     async def run(self, cell_id: str) -> RunResult:
@@ -173,9 +183,15 @@ class Executor:
             self._free.set()
 
     # ---- the queue ----
-    def _enqueue(self, kind: Literal["cell", "scratch", "call"], target: str, arm: str | None) -> Any:
+    def _enqueue(
+        self,
+        kind: Literal["cell", "scratch", "call"],
+        target: str,
+        arm: str | None,
+        debug: DebugHook | None = None,
+    ) -> Any:
         future: asyncio.Future[Any] = asyncio.get_running_loop().create_future()
-        self._queue.append(_Job(kind, target, arm, future))
+        self._queue.append(_Job(kind, target, arm, future, debug=debug))
         if self._worker is None or self._worker.done():
             self._worker = asyncio.create_task(self._drain())
         self._on_change()
@@ -193,7 +209,9 @@ class Executor:
             result: Any = None
             failed = True
             try:
-                if job.kind == "cell":
+                if job.kind == "cell" and job.debug is not None:
+                    result = await job.debug(functools.partial(self._run_cell, job.target))
+                elif job.kind == "cell":
                     result = await self._run_cell(job.target)
                 elif job.kind == "scratch":
                     result = await self._run_scratch(job.target, job.arm)

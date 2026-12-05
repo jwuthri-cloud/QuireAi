@@ -1,5 +1,6 @@
 /** Every action of the notebook, by id. The keyboard, the palette and the buttons all go through here. */
 
+import { DEBUG_COMMANDS } from "../debugger/commands";
 import { runExport } from "../export/run";
 import { THEMES, nextTheme, setTheme } from "../lib/theme";
 import { type Place, armOf, blockAt, blockOf, home, mainCells, sameArm } from "../notebook/arms";
@@ -245,6 +246,8 @@ export const COMMANDS: readonly Command[] = [
   { id: "view.panel", title: "Show or hide the Claude panel", run: (ctx) => ctx.setPanel(!ctx.ui.panel) },
   { id: "view.terminal", title: "Show or hide the terminal", keys: "⌘J", run: (ctx) => toggleDrawer(ctx, "terminal") },
   { id: "view.variables", title: "Show or hide the variables", keys: "⌘⇧I", run: (ctx) => toggleDrawer(ctx, "variables") },
+  { id: "view.debugger", title: "Show or hide the debugger", run: (ctx) => toggleDrawer(ctx, "debugger") },
+  ...DEBUG_COMMANDS,
   { id: "view.files", title: "Show or hide the files", keys: "⌘⇧E", run: (ctx) => toggleSidebar(ctx, "files") },
   { id: "view.outline", title: "Show or hide the outline", keys: "⌘⇧O", run: (ctx) => toggleSidebar(ctx, "outline") },
   { id: "view.theme", title: "Switch to the next theme", run: () => nextTheme() },

@@ -2,10 +2,12 @@
 
 import { Ellipsis } from "lucide-react";
 import { useRef, useState } from "react";
+import { debugRefusal } from "../debugger/commands";
 import { useDismiss } from "../lib/useDismiss";
 import { useUiActions } from "../notebook/ui";
 import type { Cell, CellKind } from "../protocol/types";
 import { flagsOf } from "../sync/ops";
+import { useClient } from "../sync/store";
 
 const KIND_COMMANDS: { kind: CellKind; command: string; label: string }[] = [
   { kind: "code", command: "cell.to-code", label: "Change to code" },
@@ -16,12 +18,16 @@ const KIND_COMMANDS: { kind: CellKind; command: string; label: string }[] = [
 
 export function CellMenu({ cell }: { cell: Cell }) {
   const actions = useUiActions();
+  const client = useClient();
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   useDismiss(open, setOpen, root);
 
   const flags = flagsOf(cell);
-  const items = [
+  // Read when the menu opens: whether this kernel can debug is known once it has started.
+  const refusal = open ? debugRefusal(cell, client.getView().state?.runtime.kernel.debugger ?? null) : null;
+  const items: { label: string; command: string; off?: string | null }[] = [
+    ...(cell.kind === "code" ? [{ label: "Debug cell", command: "cell.debug", off: refusal }] : []),
     { label: flags.pinned === true ? "Unpin" : "Pin: always in Claude's context", command: "cell.pin" },
     { label: flags.hidden === true ? "Show to Claude" : "Hide from Claude", command: "cell.hide" },
     ...(cell.kind === "agent"
@@ -45,6 +51,8 @@ export function CellMenu({ cell }: { cell: Cell }) {
             <button
               key={item.command}
               role="menuitem"
+              disabled={item.off != null}
+              title={item.off ?? undefined}
               onClick={() => {
                 setOpen(false);
                 actions.run(item.command, cell.id);

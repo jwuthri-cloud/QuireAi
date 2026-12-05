@@ -22,7 +22,8 @@ The [example notebooks](examples/README.md) show every feature below, with their
 - [Requirements](#requirements) · [Quick start](#quick-start) · [How Claude is reached](#how-claude-is-reached)
   · [The notebook's Python](#the-notebooks-python)
 - [Tour](#tour): files and tabs, cells, Claude in a cell and in the panel, modes, mentions, chats, other
-  agents, arms, outputs, rich output, widgets, outline, find, variables, terminal, export, themes, layout
+  agents, arms, outputs, rich output, widgets, outline, find, variables, terminal, debugger, export, themes,
+  layout
 - [Keys](#keys) · [Security model](#security-model) · [Limits](#limits) · [Project layout](#project-layout)
   · [Develop](#develop)
 
@@ -334,6 +335,25 @@ there).
 - Only you reach it: it is behind the same login as the notebook. Claude has no access to it.
 - macOS and Linux only.
 
+### Debugger
+
+Click beside a line of a code cell to set a breakpoint (or `F9` on the cursor's line), then **Debug cell**
+(`⌥⇧↵`, the cell's `⋯` menu, or the command palette). The cell runs as usual, in turn with the other runs,
+and pauses at the first breakpoint it reaches; with no breakpoint anywhere, it pauses on its first line.
+
+- The paused line is marked in its cell, also in a function that an earlier cell defined. A stop in a module
+  of your own (a `.py` file) names the file and the line.
+- The **Debugger** tab of the drawer shows the call stack, the variables of the chosen frame as a tree, and a
+  box that evaluates an expression in that frame. Continue `F8`, step over `F10`, step in `F11`, step out
+  `⇧F11`; stop `⇧F8` ends the session and interrupts the run. Interrupt, restart and shutdown also end it.
+- Only your code stops: libraries, IPython, ipykernel and Quire's own helper are stepped over.
+- Breakpoints live in the page, per cell, and follow their lines as you edit; they are not saved in the
+  notebook. Two tabs of a notebook show the same session.
+- While the code is paused, the runs queued behind it wait, Claude's included; the Variables tab and
+  Claude's reads of variables still answer. The kernel's state says **paused**.
+- It needs ipykernel with debugpy (ipykernel brings it). A kernel that cannot debug says why, and **Debug
+  cell** is off. Cells of arms cannot be debugged.
+
 ### Export
 
 The **Export** menu in the toolbar (also in the command palette) saves the open notebook as a file named
@@ -383,6 +403,8 @@ The button at the right of the top bar shows or hides the panel.
 | `Cmd+J` | show or hide the terminal |
 | `Cmd+F` / `f` | find and replace in the cells |
 | `Cmd+Shift+I` | show or hide the variables |
+| `F9` / `⌥⇧↵` | set or clear a breakpoint / debug the cell |
+| `F8` / `F10` / `F11` / `⇧F11` / `⇧F8` | continue / step over / step in / step out / stop (while debugging) |
 | `Cmd+Shift+P` | all commands |
 | `Shift+Tab` (in panel) | switch permission mode |
 | `Shift+Tab` (in a code cell) | the kernel's docs for the name at the cursor (after spaces only: dedent) |

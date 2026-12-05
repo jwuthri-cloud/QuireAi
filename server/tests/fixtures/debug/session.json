@@ -1,0 +1,701 @@
+{
+ "cell_a": "def double(x):\n    y = x * 2\n    return y\n",
+ "cell_b": "a = 20\nb = double(a)\nprint(b)\nc = a + b\nc\n",
+ "flow": [
+  {
+   "channel": "iopub",
+   "msg_type": "debug_event",
+   "content": {
+    "seq": 6,
+    "type": "event",
+    "event": "initialized"
+   }
+  },
+  {
+   "channel": "control",
+   "msg_type": "debug_reply",
+   "content": {
+    "seq": 8,
+    "type": "response",
+    "request_seq": 33,
+    "success": true,
+    "command": "attach"
+   }
+  },
+  {
+   "channel": "control",
+   "msg_type": "debug_reply",
+   "content": {
+    "seq": 15,
+    "type": "response",
+    "request_seq": 34,
+    "success": true,
+    "command": "setDebuggerProperty"
+   }
+  },
+  {
+   "channel": "control",
+   "msg_type": "debug_reply",
+   "content": {
+    "type": "response",
+    "request_seq": 35,
+    "success": true,
+    "command": "debugInfo",
+    "body": {
+     "isStarted": true,
+     "hashMethod": "Murmur2",
+     "hashSeed": 3339675911,
+     "tmpFilePrefix": "/tmp/ipykernel_1/",
+     "tmpFileSuffix": ".py",
+     "breakpoints": [],
+     "stoppedThreads": [],
+     "richRendering": true,
+     "exceptionPaths": [
+      "Python Exceptions"
+     ],
+     "copyToGlobals": true
+    }
+   }
+  },
+  {
+   "channel": "control",
+   "msg_type": "debug_reply",
+   "content": {
+    "type": "response",
+    "request_seq": 36,
+    "success": true,
+    "command": "dumpCell",
+    "body": {
+     "sourcePath": "/tmp/ipykernel_1/623204995.py"
+    }
+   }
+  },
+  {
+   "channel": "control",
+   "msg_type": "debug_reply",
+   "content": {
+    "type": "response",
+    "request_seq": 37,
+    "success": true,
+    "command": "dumpCell",
+    "body": {
+     "sourcePath": "/tmp/ipykernel_1/3895755767.py"
+    }
+   }
+  },
+  {
+   "channel": "control",
+   "msg_type": "debug_reply",
+   "content": {
+    "seq": 16,
+    "type": "response",
+    "request_seq": 38,
+    "success": true,
+    "command": "setBreakpoints",
+    "body": {
+     "breakpoints": [
+      {
+       "verified": true,
+       "id": 2,
+       "source": {
+        "path": "/tmp/ipykernel_1/623204995.py"
+       },
+       "line": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "channel": "control",
+   "msg_type": "debug_reply",
+   "content": {
+    "seq": 17,
+    "type": "response",
+    "request_seq": 39,
+    "success": true,
+    "command": "setBreakpoints",
+    "body": {
+     "breakpoints": [
+      {
+       "verified": true,
+       "id": 3,
+       "source": {
+        "path": "/tmp/ipykernel_1/3895755767.py"
+       },
+       "line": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "channel": "control",
+   "msg_type": "debug_reply",
+   "content": {
+    "seq": 40,
+    "type": "response",
+    "request_seq": 40,
+    "success": true,
+    "command": "configurationDone"
+   }
+  },
+  {
+   "channel": "iopub",
+   "msg_type": "debug_event",
+   "content": {
+    "seq": 18,
+    "type": "event",
+    "event": "stopped",
+    "body": {
+     "reason": "breakpoint",
+     "threadId": 1,
+     "preserveFocusHint": false,
+     "allThreadsStopped": true,
+     "hitBreakpointIds": [
+      3
+     ]
+    }
+   }
+  },
+  {
+   "channel": "control",
+   "msg_type": "debug_reply",
+   "content": {
+    "seq": 20,
+    "type": "response",
+    "request_seq": 41,
+    "success": true,
+    "command": "stackTrace",
+    "body": {
+     "stackFrames": [
+      {
+       "id": 19,
+       "name": "<module>",
+       "line": 2,
+       "column": 1,
+       "source": {
+        "path": "/tmp/ipykernel_1/3895755767.py",
+        "sourceReference": 0
+       }
+      }
+     ],
+     "totalFrames": 1
+    }
+   }
+  },
+  {
+   "channel": "control",
+   "msg_type": "debug_reply",
+   "content": {
+    "seq": 21,
+    "type": "response",
+    "request_seq": 42,
+    "success": true,
+    "command": "scopes",
+    "body": {
+     "scopes": [
+      {
+       "name": "Locals",
+       "variablesReference": 20,
+       "expensive": false,
+       "presentationHint": "locals",
+       "source": {}
+      },
+      {
+       "name": "Globals",
+       "variablesReference": 21,
+       "expensive": false,
+       "source": {}
+      }
+     ]
+    }
+   }
+  },
+  {
+   "channel": "control",
+   "msg_type": "debug_reply",
+   "content": {
+    "seq": 22,
+    "type": "response",
+    "request_seq": 43,
+    "success": true,
+    "command": "variables",
+    "body": {
+     "variables": [
+      {
+       "name": "special variables",
+       "value": "",
+       "type": "",
+       "evaluateName": "special variables",
+       "variablesReference": 22
+      },
+      {
+       "name": "function variables",
+       "value": "",
+       "type": "",
+       "evaluateName": "function variables",
+       "variablesReference": 23
+      },
+      {
+       "name": "a",
+       "value": "20",
+       "type": "int",
+       "evaluateName": "a",
+       "variablesReference": 0
+      },
+      {
+       "name": "b",
+       "value": "40",
+       "type": "int",
+       "evaluateName": "b",
+       "variablesReference": 0
+      },
+      {
+       "name": "c",
+       "value": "60",
+       "type": "int",
+       "evaluateName": "c",
+       "variablesReference": 0
+      }
+     ]
+    }
+   }
+  },
+  {
+   "channel": "control",
+   "msg_type": "debug_reply",
+   "content": {
+    "seq": 23,
+    "type": "response",
+    "request_seq": 44,
+    "success": true,
+    "command": "evaluate",
+    "body": {
+     "result": "60",
+     "variablesReference": 0,
+     "type": "int",
+     "presentationHint": {}
+    }
+   }
+  },
+  {
+   "channel": "control",
+   "msg_type": "debug_reply",
+   "content": {
+    "seq": 24,
+    "type": "response",
+    "request_seq": 45,
+    "success": true,
+    "command": "stepIn"
+   }
+  },
+  {
+   "channel": "iopub",
+   "msg_type": "debug_event",
+   "content": {
+    "seq": 25,
+    "type": "event",
+    "event": "continued",
+    "body": {
+     "threadId": 4,
+     "allThreadsContinued": true
+    }
+   }
+  },
+  {
+   "channel": "iopub",
+   "msg_type": "debug_event",
+   "content": {
+    "seq": 26,
+    "type": "event",
+    "event": "stopped",
+    "body": {
+     "reason": "breakpoint",
+     "threadId": 1,
+     "preserveFocusHint": false,
+     "allThreadsStopped": true,
+     "hitBreakpointIds": [
+      2
+     ]
+    }
+   }
+  },
+  {
+   "channel": "control",
+   "msg_type": "debug_reply",
+   "content": {
+    "seq": 28,
+    "type": "response",
+    "request_seq": 46,
+    "success": true,
+    "command": "stackTrace",
+    "body": {
+     "stackFrames": [
+      {
+       "id": 24,
+       "name": "double",
+       "line": 2,
+       "column": 1,
+       "source": {
+        "path": "/tmp/ipykernel_1/623204995.py",
+        "sourceReference": 0
+       }
+      },
+      {
+       "id": 19,
+       "name": "<module>",
+       "line": 2,
+       "column": 1,
+       "source": {
+        "path": "/tmp/ipykernel_1/3895755767.py",
+        "sourceReference": 0
+       }
+      }
+     ],
+     "totalFrames": 2
+    }
+   }
+  },
+  {
+   "channel": "control",
+   "msg_type": "debug_reply",
+   "content": {
+    "seq": 29,
+    "type": "response",
+    "request_seq": 47,
+    "success": true,
+    "command": "stepOut"
+   }
+  },
+  {
+   "channel": "iopub",
+   "msg_type": "debug_event",
+   "content": {
+    "seq": 30,
+    "type": "event",
+    "event": "continued",
+    "body": {
+     "threadId": 1,
+     "allThreadsContinued": true
+    }
+   }
+  },
+  {
+   "channel": "iopub",
+   "msg_type": "debug_event",
+   "content": {
+    "seq": 31,
+    "type": "event",
+    "event": "stopped",
+    "body": {
+     "reason": "step",
+     "threadId": 1,
+     "preserveFocusHint": false,
+     "allThreadsStopped": true
+    }
+   }
+  },
+  {
+   "channel": "control",
+   "msg_type": "debug_reply",
+   "content": {
+    "seq": 33,
+    "type": "response",
+    "request_seq": 48,
+    "success": true,
+    "command": "stackTrace",
+    "body": {
+     "stackFrames": [
+      {
+       "id": 19,
+       "name": "<module>",
+       "line": 2,
+       "column": 1,
+       "source": {
+        "path": "/tmp/ipykernel_1/3895755767.py",
+        "sourceReference": 0
+       }
+      }
+     ],
+     "totalFrames": 1
+    }
+   }
+  },
+  {
+   "channel": "control",
+   "msg_type": "debug_reply",
+   "content": {
+    "seq": 34,
+    "type": "response",
+    "request_seq": 49,
+    "success": true,
+    "command": "next"
+   }
+  },
+  {
+   "channel": "iopub",
+   "msg_type": "debug_event",
+   "content": {
+    "seq": 35,
+    "type": "event",
+    "event": "continued",
+    "body": {
+     "threadId": 1,
+     "allThreadsContinued": true
+    }
+   }
+  },
+  {
+   "channel": "iopub",
+   "msg_type": "debug_event",
+   "content": {
+    "seq": 36,
+    "type": "event",
+    "event": "stopped",
+    "body": {
+     "reason": "step",
+     "threadId": 1,
+     "preserveFocusHint": false,
+     "allThreadsStopped": true
+    }
+   }
+  },
+  {
+   "channel": "control",
+   "msg_type": "debug_reply",
+   "content": {
+    "seq": 38,
+    "type": "response",
+    "request_seq": 50,
+    "success": true,
+    "command": "stackTrace",
+    "body": {
+     "stackFrames": [
+      {
+       "id": 19,
+       "name": "<module>",
+       "line": 3,
+       "column": 1,
+       "source": {
+        "path": "/tmp/ipykernel_1/3895755767.py",
+        "sourceReference": 0
+       }
+      }
+     ],
+     "totalFrames": 1
+    }
+   }
+  },
+  {
+   "channel": "control",
+   "msg_type": "debug_reply",
+   "content": {
+    "seq": 39,
+    "type": "response",
+    "request_seq": 51,
+    "success": true,
+    "command": "stepIn"
+   }
+  },
+  {
+   "channel": "iopub",
+   "msg_type": "debug_event",
+   "content": {
+    "seq": 40,
+    "type": "event",
+    "event": "continued",
+    "body": {
+     "threadId": 1,
+     "allThreadsContinued": true
+    }
+   }
+  },
+  {
+   "channel": "iopub",
+   "msg_type": "debug_event",
+   "content": {
+    "seq": 42,
+    "type": "event",
+    "event": "stopped",
+    "body": {
+     "reason": "step",
+     "threadId": 1,
+     "preserveFocusHint": false,
+     "allThreadsStopped": true
+    }
+   }
+  },
+  {
+   "channel": "control",
+   "msg_type": "debug_reply",
+   "content": {
+    "seq": 44,
+    "type": "response",
+    "request_seq": 52,
+    "success": true,
+    "command": "stackTrace",
+    "body": {
+     "stackFrames": [
+      {
+       "id": 25,
+       "name": "<module>",
+       "line": 4,
+       "column": 1,
+       "source": {
+        "path": "/tmp/ipykernel_1/3895755767.py",
+        "sourceReference": 0
+       }
+      }
+     ],
+     "totalFrames": 1
+    }
+   }
+  },
+  {
+   "channel": "control",
+   "msg_type": "debug_reply",
+   "content": {
+    "seq": 45,
+    "type": "response",
+    "request_seq": 53,
+    "success": true,
+    "command": "stackTrace",
+    "body": {
+     "stackFrames": [
+      {
+       "id": 25,
+       "name": "<module>",
+       "line": 4,
+       "column": 1,
+       "source": {
+        "path": "/tmp/ipykernel_1/3895755767.py",
+        "sourceReference": 0
+       }
+      }
+     ],
+     "totalFrames": 1
+    }
+   }
+  },
+  {
+   "channel": "control",
+   "msg_type": "debug_reply",
+   "content": {
+    "seq": 46,
+    "type": "response",
+    "request_seq": 54,
+    "success": true,
+    "command": "next"
+   }
+  },
+  {
+   "channel": "iopub",
+   "msg_type": "debug_event",
+   "content": {
+    "seq": 47,
+    "type": "event",
+    "event": "continued",
+    "body": {
+     "threadId": 1,
+     "allThreadsContinued": true
+    }
+   }
+  },
+  {
+   "channel": "iopub",
+   "msg_type": "debug_event",
+   "content": {
+    "seq": 48,
+    "type": "event",
+    "event": "stopped",
+    "body": {
+     "reason": "step",
+     "threadId": 1,
+     "preserveFocusHint": false,
+     "allThreadsStopped": true
+    }
+   }
+  },
+  {
+   "channel": "control",
+   "msg_type": "debug_reply",
+   "content": {
+    "seq": 50,
+    "type": "response",
+    "request_seq": 55,
+    "success": true,
+    "command": "stackTrace",
+    "body": {
+     "stackFrames": [
+      {
+       "id": 26,
+       "name": "<module>",
+       "line": 5,
+       "column": 1,
+       "source": {
+        "path": "/tmp/ipykernel_1/3895755767.py",
+        "sourceReference": 0
+       }
+      }
+     ],
+     "totalFrames": 1
+    }
+   }
+  },
+  {
+   "channel": "control",
+   "msg_type": "debug_reply",
+   "content": {
+    "seq": 51,
+    "type": "response",
+    "request_seq": 56,
+    "success": true,
+    "command": "next"
+   }
+  },
+  {
+   "channel": "iopub",
+   "msg_type": "debug_event",
+   "content": {
+    "seq": 52,
+    "type": "event",
+    "event": "continued",
+    "body": {
+     "threadId": 1,
+     "allThreadsContinued": true
+    }
+   }
+  },
+  {
+   "channel": "shell",
+   "msg_type": "execute_reply",
+   "content": {
+    "status": "ok",
+    "execution_count": 4,
+    "user_expressions": {},
+    "payload": []
+   }
+  },
+  {
+   "channel": "iopub",
+   "msg_type": "debug_event",
+   "content": {
+    "seq": 53,
+    "type": "event",
+    "event": "terminated"
+   }
+  },
+  {
+   "channel": "control",
+   "msg_type": "debug_reply",
+   "content": {
+    "seq": 54,
+    "type": "response",
+    "request_seq": 57,
+    "success": true,
+    "command": "disconnect"
+   }
+  }
+ ]
+}

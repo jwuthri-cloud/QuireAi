@@ -1,0 +1,234 @@
+/* debugger.css: breakpoints and the paused line in code cells, and the Debugger tab of the drawer.
+   Red marks a breakpoint, amber the line where the code is paused: the theme's state colours. */
+
+/* ---------- in an editor: a gutter of breakpoints in the code's left padding ---------- */
+.cm-editor.cm-quire--python .cm-gutters {
+  border: 0;
+  background: transparent;
+  color: inherit;
+}
+.cm-editor.cm-quire--python .cm-bp-gutter {
+  cursor: pointer;
+}
+.cm-editor.cm-quire--python .cm-bp-gutter .cm-gutterElement {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px; /* the left padding of static code: the text does not move when the editor opens */
+}
+.cm-editor.cm-quire--python:has(.cm-bp-gutter) .cm-line {
+  padding-left: 0;
+}
+.bp-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--bad);
+}
+.cm-editor.cm-quire .cm-paused-line {
+  background: var(--warn-soft);
+  box-shadow: inset 2px 0 0 var(--warn);
+}
+
+/* ---------- on static code: the same marks, drawn over it ---------- */
+.code--marked {
+  position: relative;
+  z-index: 0; /* the paused line goes under the text, over the block's ground */
+}
+.code-mark {
+  position: absolute;
+  top: calc(11px + var(--line) * var(--lh-code)); /* 11px: the block's top padding */
+  height: var(--lh-code);
+  pointer-events: none;
+}
+.code-mark--paused {
+  left: 0;
+  right: 0;
+  z-index: -1;
+  background: var(--warn-soft);
+  box-shadow: inset 2px 0 0 var(--warn);
+}
+.code-mark--bp {
+  left: 3px;
+  width: 8px;
+  height: 8px;
+  margin-top: calc((var(--lh-code) - 8px) / 2);
+  border-radius: 50%;
+  background: var(--bad);
+}
+
+/* The gutter of a cell whose code is paused. */
+.cell-gutter .paused-mark {
+  width: 13px;
+  height: 13px;
+  stroke: var(--warn);
+  fill: none;
+  stroke-width: 2;
+}
+
+/* ---------- the Debugger tab (its head is the Variables tab's: variables.css) ---------- */
+.dbg {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+}
+.dbg-status {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dbg-controls {
+  display: inline-flex;
+  gap: 2px;
+}
+.dbg-controls .icon-btn {
+  width: 26px;
+  height: 26px;
+}
+.dbg-controls .icon-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.dbg-controls .icon-btn:disabled:hover {
+  background: none;
+  color: var(--ink-3);
+}
+.dbg-body {
+  display: grid;
+  grid-template-columns: minmax(160px, 260px) minmax(0, 1fr);
+  min-height: 0;
+  border-top: 1px solid var(--line);
+}
+.dbg-stack {
+  margin: 0;
+  padding: var(--s1) 0;
+  list-style: none;
+  overflow-y: auto;
+  border-right: 1px solid var(--line);
+}
+.dbg-frame {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  column-gap: 8px;
+  width: 100%;
+  padding: 3px var(--s3) 3px var(--s5);
+  text-align: left;
+  font-family: var(--font-mono);
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+}
+.dbg-frame:hover {
+  background: var(--surface-1);
+  color: var(--ink-1);
+}
+.dbg-frame[aria-current="true"] {
+  background: var(--surface-2);
+  color: var(--ink-1);
+}
+.dbg-frame .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dbg-frame .where {
+  font-size: var(--t-xs);
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+.dbg-vars {
+  display: grid;
+  grid-template-rows: auto auto;
+  align-content: start;
+  min-width: 0;
+  overflow: auto;
+  padding: var(--s1) 0 var(--s3);
+}
+.dbg-tree,
+.dbg-tree ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dbg-var {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding-top: 2px;
+  padding-bottom: 2px;
+  padding-right: var(--s3);
+  text-align: left;
+  font-family: var(--font-mono);
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+}
+button.dbg-var:hover {
+  background: var(--surface-1);
+  color: var(--ink-1);
+}
+.dbg-var .chevron {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 12px;
+  align-self: center;
+}
+.dbg-var .chevron svg {
+  width: 12px;
+  height: 12px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 2;
+}
+.dbg-var .name {
+  flex: none;
+  color: var(--ink-1);
+}
+.dbg-var .value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dbg-var .type {
+  flex: none;
+  margin-left: auto;
+  font-size: var(--t-xs);
+  color: var(--ink-3);
+}
+.dbg-note {
+  padding: 2px var(--s3);
+  font-size: var(--t-sm);
+  color: var(--ink-3);
+}
+.dbg-eval {
+  margin-top: var(--s2);
+  padding-top: var(--s2);
+  border-top: 1px solid var(--line);
+}
+.dbg-eval form {
+  padding: 0 var(--s3) var(--s1);
+}
+.dbg-eval input {
+  width: 100%;
+  height: 26px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: var(--surface-1);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  font-family: var(--font-mono);
+  font-size: var(--t-sm);
+  color: var(--ink-1);
+}
+.dbg-eval input::placeholder {
+  font-family: var(--font-ui);
+  color: var(--ink-3);
+}
+.dbg-eval input:focus {
+  outline: none;
+  box-shadow: inset 0 0 0 1px var(--focus-line);
+}

@@ -6,7 +6,7 @@ import type { Tabs } from "./arms";
 
 export type Mode = "command" | "edit";
 /** The tabs of the drawer under the notebook. */
-export type DrawerTab = "terminal" | "variables";
+export type DrawerTab = "terminal" | "variables" | "debugger";
 
 export interface UiState {
   selected: string | null;

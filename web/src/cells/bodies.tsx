@@ -1,6 +1,7 @@
 /** The body of code, text and raw cells. An editor is mounted only while the cell is selected or edited. */
 
 import { type MouseEvent, type ReactNode, useMemo } from "react";
+import { useCellDebug } from "../debugger/useCellDebug";
 import { CodeEditor, type Point } from "../editor/CodeEditor";
 import { highlightPython } from "../editor/highlight";
 import { Markdown } from "../lib/Markdown";
@@ -54,6 +55,7 @@ export function CodeBody(props: BodyProps & { diffBefore: string | null }) {
   const editOnPress = useEditOnPress(cell.id);
   const editor = useCellEditor(cell, editing, focusPoint);
   const client = useClient();
+  const debug = useCellDebug(cell.id, source);
   // A cell Claude edited keeps showing the diff until the user starts typing in it.
   const mounted = selected && (editing || diffBefore === null);
   return (
@@ -61,8 +63,10 @@ export function CodeBody(props: BodyProps & { diffBefore: string | null }) {
       {mounted ? (
         <CodeEditor flavor="python" {...editor} kernel={client.codeHelp} />
       ) : (
-        <pre className="code" onMouseDown={editOnPress}>
+        // A press in the left margin sets a breakpoint; anywhere else it starts editing.
+        <pre className="code code--marked" onMouseDown={(event) => debug.press(event) || editOnPress(event)}>
           <StaticCode source={source} before={diffBefore} />
+          {debug.marks}
         </pre>
       )}
       <Outputs outputs={cell.outputs} />

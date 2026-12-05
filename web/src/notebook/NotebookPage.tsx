@@ -18,6 +18,8 @@ import { Palette } from "../commands/Palette";
 import { PromptEditor } from "../panel/PromptEditor";
 import { execute } from "../commands/commands";
 import { Drawer } from "../drawer/Drawer";
+import { debugKey } from "../debugger/commands";
+import { useFollowStop } from "../debugger/useFollowStop";
 import { rememberDrawer, storedDrawer } from "../drawer/stored";
 import type { EditorHandle } from "../editor/CodeEditor";
 import type { MentionData } from "../editor/mentions";
@@ -248,6 +250,7 @@ export function NotebookPage({ path, client, active }: NotebookPageProps) {
     dispatch({ type: "select", id: next ?? null });
   }, [cells, ui.selected, ui.tabs]);
   useSelectionOnPage(client, view, ui, actions.select);
+  useFollowStop(client, actions.select);
 
   useEffect(() => {
     let chord: { key: string; at: number } | null = null;
@@ -266,6 +269,13 @@ export function NotebookPage({ path, client, active }: NotebookPageProps) {
       if (everywhere !== null && (!inTerminal || everywhere === "view.terminal" || everywhere === "view.variables")) {
         event.preventDefault();
         actions.run(everywhere);
+        return;
+      }
+      // The debugger's keys work while typing too (F8, F9, F10, F11, ⌥⇧↵), but not in the terminal.
+      const debug = inTerminal ? null : debugKey(input, live.current.view.state?.runtime.debug != null);
+      if (debug !== null) {
+        event.preventDefault();
+        actions.run(debug);
         return;
       }
       const overlay = live.current.ui.palette || live.current.ui.prompt;

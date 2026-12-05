@@ -111,7 +111,8 @@ export type ClientOp = Extract<
 
 export type PermissionMode = "read" | "ask" | "auto";
 export type TurnStatus = "queued" | "running" | "done" | "error" | "interrupted";
-export type KernelState = "off" | "starting" | "idle" | "busy" | "dead";
+/** "paused": a cell runs under the debugger and its code is stopped. */
+export type KernelState = "off" | "starting" | "idle" | "busy" | "paused" | "dead";
 /** "shutdown": the kernel ends, and the next run starts a new one. */
 export type KernelAction = "start" | "interrupt" | "restart" | "shutdown";
 
@@ -123,6 +124,8 @@ export interface KernelInfo {
   error: string | null;
   /** The rich that draws results, prints, logs and tracebacks, or why it is off. Null: no kernel yet. */
   rich: string | null;
+  /** Why this kernel cannot debug a cell. Null: it can, or it has not started. */
+  debugger: string | null;
 }
 
 export interface Runtime {
@@ -137,7 +140,56 @@ export interface Runtime {
   external_change: boolean;
   /** The kernel's variables, refreshed after every run. */
   variables: Variable[];
+  /** The debug session, while a cell runs under the debugger. */
+  debug: DebugState | null;
 }
+
+// ---------------------------------------------------------------- debugger
+
+/** One frame of the paused code. The frames of Quire's helper, IPython, ipykernel, debugpy and of
+ * libraries are left out: the debugger only stops in the user's own code. */
+export interface DebugFrame {
+  /** The debugger's id for the frame: good until the code moves on. */
+  id: number;
+  /** The function, or "<module>" for the top level of a cell. */
+  name: string;
+  /** 1-based. */
+  line: number;
+  /** The cell whose code this is. */
+  cell: string | null;
+  /** The file, when the code is not a cell's (a module of the user's). */
+  file: string | null;
+}
+
+/** The debug session of one run of a code cell. It ends when the run ends. */
+export interface DebugState {
+  cell: string;
+  paused: boolean;
+  /** Counts the stops of the session: a new number is a new place to show. */
+  stop: number;
+  /** Why it stopped: "breakpoint", "step". */
+  reason: string | null;
+  /** While paused, the innermost first. */
+  frames: DebugFrame[];
+  /** Cell id -> 1-based lines, as the kernel set them. */
+  breakpoints: Record<string, number[]>;
+}
+
+/** A scope of a frame, a variable, or the result of an expression, while the code is paused. */
+export interface DebugVariable {
+  name: string;
+  value: string;
+  type: string;
+  /** Above 0: it has children, which `debug.vars` asks for. */
+  ref: number;
+}
+
+export type DebugStep = "continue" | "next" | "stepIn" | "stepOut" | "stop";
+
+/** The answers to `debug.vars` and `debug.eval`, to the page that asked. */
+export type DebugAnswer =
+  | { t: "debug.vars"; id: number; variables: DebugVariable[]; error: string | null }
+  | { t: "debug.eval"; id: number; result: DebugVariable | null; error: string | null };
 
 export interface Variable {
   name: string;
@@ -365,6 +417,16 @@ export type ClientMessage =
   | VarsViewRequest
   /** A state change comes back to every page as a `widget.update` whose `echo` is this `id`. */
   | { t: "widget.msg"; id: string; comm: string; data: WidgetData; buffers: string[] }
+  /** Run one code cell under the debugger. With no breakpoint anywhere, it pauses on the cell's first line. */
+  | { t: "debug.start"; cell: string; breakpoints: Record<string, number[]>; columns?: number }
+  /** The breakpoints of one cell changed while a session runs. */
+  | { t: "debug.breakpoints"; cell: string; lines: number[] }
+  /** Move the paused code on; `stop` ends the session and interrupts the run. */
+  | { t: "debug.step"; action: DebugStep }
+  /** The scopes of a frame, or the children of a scope or a variable. The answer is a `debug.vars`. */
+  | { t: "debug.vars"; id: number; frame: number | null; ref: number | null }
+  /** An expression evaluated in a frame of the paused code. The answer is a `debug.eval`. */
+  | { t: "debug.eval"; id: number; frame: number; expression: string }
   | CodeHelpRequest;
 
 /**
@@ -496,6 +558,7 @@ export type ServerMessage =
   | { t: "context.report"; report: ContextReport }
   | VarsView
   | WidgetNews
+  | DebugAnswer
   | { t: "error"; message: string }
   | CompleteReply
   | InspectReply;

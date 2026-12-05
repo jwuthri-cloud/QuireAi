@@ -1,6 +1,6 @@
 /** One cell: gutter, body by kind, and the actions column. Memoised: a keystroke re-renders one cell. */
 
-import { ChevronDown, ChevronRight, EyeOff, Pin, Play, Sparkles, Square } from "lucide-react";
+import { ChevronDown, ChevronRight, EyeOff, Pause, Pin, Play, Sparkles, Square } from "lucide-react";
 import { memo, useEffect, useRef } from "react";
 import type { Point } from "../editor/CodeEditor";
 import type { MentionData } from "../editor/mentions";
@@ -13,7 +13,8 @@ import { AgentBody } from "./AgentBody";
 import { CellMenu } from "./CellMenu";
 import { CodeBody, MarkdownBody, RawBody } from "./bodies";
 
-export type CellMark = "running" | "queued" | "stale" | null;
+/** "paused": the cell runs under the debugger, and its code is stopped (in it, or in a cell it called). */
+export type CellMark = "running" | "paused" | "queued" | "stale" | null;
 
 export interface CellViewProps {
   cell: Cell;
@@ -48,6 +49,13 @@ function Gutter({ cell, mark }: { cell: Cell; mark: CellMark }) {
     return (
       <div className="cell-gutter" aria-label="Running">
         <span className="spinner" />
+      </div>
+    );
+  }
+  if (mark === "paused") {
+    return (
+      <div className="cell-gutter" aria-label="Paused in the debugger" title="Paused in the debugger">
+        <Pause className="paused-mark" />
       </div>
     );
   }
@@ -96,12 +104,12 @@ function Actions({ cell, mark, folded, section }: { cell: Cell; mark: CellMark; 
   const runs = (cell.kind === "code" || cell.kind === "agent") && !folded;
   return (
     <div className="cell-actions">
-      {runs && mark === "running" && (
+      {runs && (mark === "running" || mark === "paused") && (
         <button className="icon-btn" aria-label="Interrupt the kernel" onClick={() => actions.run("kernel.interrupt")}>
           <Square />
         </button>
       )}
-      {runs && mark !== "running" && (
+      {runs && mark !== "running" && mark !== "paused" && (
         <button
           className="icon-btn"
           aria-label={cell.kind === "agent" ? "Ask Claude" : "Run cell"}

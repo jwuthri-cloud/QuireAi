@@ -20,12 +20,13 @@ BackendId = Literal["claude", "codex", "opencode"]  # the agent CLI a chat runs 
 
 
 class KernelInfo(BaseModel):
-    state: Literal["off", "starting", "idle", "busy", "dead"] = "off"
+    state: Literal["off", "starting", "idle", "busy", "paused", "dead"] = "off"  # paused: in the debugger
     python: str | None = None  # interpreter path
     label: str | None = None  # short name shown in the top bar: ".venv", "built-in"
     source: Literal["chosen", "venv", "builtin"] | None = None
     error: str | None = None  # why the kernel cannot start, with the fix
     rich: str | None = None  # the rich that draws results, prints, logs and tracebacks, or why it is off
+    debugger: str | None = None  # why this kernel cannot debug a cell; None: it can, or it has not started
 
 
 class Variable(BaseModel):
@@ -35,6 +36,37 @@ class Variable(BaseModel):
     shape: str | None = None  # "1000 x 12", or a length
     summary: str = ""
     cell: str | None = None  # the cell that last bound it, when known
+
+
+class DebugFrame(BaseModel):
+    """One frame of the paused code. The frames of Quire's helper, IPython, ipykernel and debugpy are
+    left out, and so are those of libraries: the debugger only stops in the user's own code."""
+
+    id: int  # the debugger's id for the frame: good until the code moves on
+    name: str  # the function, or "<module>" for the top level of a cell
+    line: int  # 1-based
+    cell: str | None = None  # the cell whose code this is
+    file: str | None = None  # the file, when the code is not a cell's (a module of the user's)
+
+
+class DebugState(BaseModel):
+    """The debug session of one run of a code cell. It ends when the run ends."""
+
+    cell: str  # the cell being debugged
+    paused: bool = False
+    stop: int = 0  # counts the stops of the session: a new number is a new place to show
+    reason: str | None = None  # why it stopped: "breakpoint", "step"
+    frames: list[DebugFrame] = Field(default_factory=list)  # while paused, the innermost first
+    breakpoints: dict[str, list[int]] = Field(default_factory=dict)  # cell id -> 1-based lines, as set
+
+
+class DebugVariable(BaseModel):
+    """A scope of a frame, a variable, or the result of an expression, while the code is paused."""
+
+    name: str
+    value: str = ""
+    type: str = ""
+    ref: int = 0  # above 0: it has children, which `debug.vars` asks for
 
 
 class Runtime(BaseModel):
@@ -48,6 +80,7 @@ class Runtime(BaseModel):
     stale: list[str] = Field(default_factory=list)  # cells whose inputs changed since they last ran
     dirty: bool = False  # unsaved changes
     external_change: bool = False  # the file changed on disk: saving waits for `save` or `reload`
+    debug: DebugState | None = None  # the debug session, while a cell runs under the debugger
 
 
 class ToolCall(BaseModel):
@@ -415,6 +448,55 @@ class WidgetMessage(BaseModel):
     buffers: list[str] = Field(default_factory=list)
 
 
+# Breakpoints are 1-based lines of a cell. The page keeps them; a running session keeps its own copy.
+Lines = Annotated[list[Annotated[int, Field(ge=1)]], Field(max_length=1000)]
+
+
+class DebugStartMessage(BaseModel):
+    """Run one code cell under the debugger, in turn with the other runs. `breakpoints`: cell id -> lines.
+    With no breakpoint anywhere, the run pauses on the first line of the cell."""
+
+    t: Literal["debug.start"] = "debug.start"
+    cell: str
+    breakpoints: dict[str, Lines] = Field(default_factory=dict, max_length=10_000)
+    columns: int | None = Field(default=None, ge=20, le=400)  # as in `exec`
+
+
+class DebugBreakpointsMessage(BaseModel):
+    """The breakpoints of one cell changed while a session runs: the kernel gets them at once."""
+
+    t: Literal["debug.breakpoints"] = "debug.breakpoints"
+    cell: str
+    lines: Lines
+
+
+class DebugStepMessage(BaseModel):
+    """Move the paused code on. `stop` ends the session and interrupts the run."""
+
+    t: Literal["debug.step"] = "debug.step"
+    action: Literal["continue", "next", "stepIn", "stepOut", "stop"]
+
+
+class DebugVarsMessage(BaseModel):
+    """The scopes of a frame (`frame`), or the children of a scope or a variable (`ref`), while paused.
+    The answer is a `debug.vars`, to this connection only."""
+
+    t: Literal["debug.vars"] = "debug.vars"
+    id: int = Field(ge=0)  # the page's number for this request: echoed in the answer
+    frame: int | None = None
+    ref: int | None = Field(default=None, ge=1)
+
+
+class DebugEvalMessage(BaseModel):
+    """Evaluate an expression in a frame of the paused code. The answer is a `debug.eval`, to this
+    connection only."""
+
+    t: Literal["debug.eval"] = "debug.eval"
+    id: int = Field(ge=0)
+    frame: int
+    expression: str = Field(min_length=1, max_length=10_000)
+
+
 ClientMessage = Annotated[
     EditMessage
     | LeaseMessage
@@ -435,7 +517,12 @@ ClientMessage = Annotated[
     | VarsViewMessage
     | WidgetMessage
     | CompleteRequest
-    | InspectRequest,
+    | InspectRequest
+    | DebugStartMessage
+    | DebugBreakpointsMessage
+    | DebugStepMessage
+    | DebugVarsMessage
+    | DebugEvalMessage,
     Field(discriminator="t"),
 ]
 CLIENT_MESSAGE: TypeAdapter[ClientMessage] = TypeAdapter(ClientMessage)
@@ -622,6 +709,24 @@ class WidgetIdle(BaseModel):
     id: str  # of the `widget.msg`
 
 
+class DebugVars(BaseModel):
+    """The answer to a `debug.vars`: the scopes or the variables, or why there are none."""
+
+    t: Literal["debug.vars"] = "debug.vars"
+    id: int
+    variables: list[DebugVariable] = Field(default_factory=list)
+    error: str | None = None
+
+
+class DebugEval(BaseModel):
+    """The answer to a `debug.eval`: the value (named after the expression), or why there is none."""
+
+    t: Literal["debug.eval"] = "debug.eval"
+    id: int
+    result: DebugVariable | None = None
+    error: str | None = None
+
+
 class ErrorMessage(BaseModel):
     """Something the user should see as a notice."""
 
@@ -647,6 +752,8 @@ ServerMessage = (
     | WidgetClose
     | WidgetsCleared
     | WidgetIdle
+    | DebugVars
+    | DebugEval
     | ErrorMessage
     | CompleteReply
     | InspectReply

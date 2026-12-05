@@ -15,6 +15,7 @@ from typing import Any, Protocol
 
 from pydantic import BaseModel
 
+from . import debugging
 from . import protocol as p
 from .context.graph import RunGraph, names_bound
 from .doc import arms, ipynb
@@ -23,7 +24,8 @@ from .doc.ops import CellKindSet, CellSource, OpError, touched_cell
 from .doc.store import Batch, Conflict, NotebookStore
 from .files import PathError, inside
 from .kernel import code_help
-from .kernel.executor import Executor, RunResult
+from .kernel.debugger import Debugger
+from .kernel.executor import DebugHook, Executor, RunResult
 from .kernel.interpreter import KernelUnavailable, choose_interpreter
 from .kernel.session import EvaluationError, KernelBusy, KernelDied, KernelSession, KernelState
 from .kernel.variable_view import view_variable
@@ -89,6 +91,12 @@ class Room:
         self._save_timer: asyncio.TimerHandle | None = None
         self._runtime_queued = False
         self._tasks: set[asyncio.Task[None]] = set()
+        self.debugger = Debugger(
+            sources=lambda: {cell.id: cell.source for cell in self.store.nb.cells if cell.kind == "code"},
+            on_change=self.runtime_changed,
+            on_stop=lambda: self._spawn(self._refresh_variables()),  # a subshell reads them while paused
+            notice=self.notice,
+        )
         self.agent = make_agent(self)
 
     # ---- connections ----
@@ -127,7 +135,9 @@ class Room:
     def runtime(self) -> p.Runtime:
         kernel = self._kernel
         if self.session is not None:
-            kernel = kernel.model_copy(update={"state": self.session.state, "rich": self.session.rich})
+            state = "paused" if self.debugger.paused else self.session.state
+            update = {"state": state, "rich": self.session.rich, "debugger": self.session.no_debugger}
+            kernel = kernel.model_copy(update=update)
         return p.Runtime(
             kernel=kernel,
             variables=self.variables,
@@ -137,6 +147,7 @@ class Room:
             stale=self.graph.stale(self.store.nb),
             dirty=self.dirty,
             external_change=self.external_change,
+            debug=self.debugger.state,
         )
 
     def runtime_changed(self) -> None:
@@ -193,6 +204,14 @@ class Room:
                 self._to_widget(connection, message)
             case p.CompleteRequest() | p.InspectRequest():
                 self._spawn(self._code_help(connection, message))  # the kernel may take a while
+            case p.DebugStartMessage():
+                if message.columns is not None:
+                    self._columns = message.columns
+                await debugging.start(self, message)
+            case p.DebugBreakpointsMessage() | p.DebugStepMessage():
+                await debugging.control(self, message)
+            case p.DebugVarsMessage() | p.DebugEvalMessage():
+                self._spawn(debugging.inspect(self, connection, message))
 
     def _edit(self, connection: Connection, message: p.EditMessage) -> None:
         try:
@@ -295,7 +314,9 @@ class Room:
 
     async def _kernel_action(self, action: str) -> None:
         if action == "interrupt":
-            if self.session is not None:
+            if self.debugger.state is not None:
+                await self.debugger.stop()  # a paused kernel takes an interrupt only once it runs again
+            elif self.session is not None:
                 await self.session.interrupt()
         elif action == "shutdown":
             await self._shutdown_kernel()
@@ -305,6 +326,7 @@ class Room:
         else:
             assert self.executor is not None
             await self.agent.halt_arms()  # their variables go with the kernel
+            self.debugger.reset()
             self.executor.reset()
             await self.session.restart()
             self.graph.forget()
@@ -320,6 +342,7 @@ class Room:
             if self.session is None:
                 return
             assert self.executor is not None
+            self.debugger.reset()
             self.executor.reset()
             await self.session.shutdown()
             self.session = None
@@ -329,8 +352,11 @@ class Room:
             self.variables = []
             self.runtime_changed()
 
-    async def run_cells(self, cell_ids: list[str]) -> list[asyncio.Future[RunResult]]:
-        """Queues code cells. Returns one future per cell; an empty list if the kernel cannot start."""
+    async def run_cells(
+        self, cell_ids: list[str], debug: DebugHook | None = None
+    ) -> list[asyncio.Future[RunResult]]:
+        """Queues code cells. Returns one future per cell; an empty list if the kernel cannot start.
+        With `debug`, the one cell given runs under the debugger."""
         try:
             await self.ensure_kernel()
         except KernelUnavailable:
@@ -339,7 +365,7 @@ class Room:
         if self._columns is not None:
             self.session.columns = self._columns
         try:
-            futures = self.executor.submit(cell_ids)
+            futures = self.executor.submit(cell_ids, debug)
         except (ValueError, KeyError) as error:
             self.notice(str(error))
             return []
@@ -439,6 +465,7 @@ class Room:
         if self.dirty and not self.external_change:
             self.save()
         if self.session is not None:
+            self.debugger.reset()
             await self.session.shutdown()
 
 

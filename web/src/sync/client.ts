@@ -20,6 +20,7 @@ import type {
   ServerMessage,
   VarsViewRequest,
 } from "../protocol/types";
+import { DebugLink } from "../debugger/link";
 import { CellEditors } from "../find/editors";
 import { CodeHelp } from "./codeHelp";
 import { WidgetLink, isWidgetNews } from "../widgets/link";
@@ -115,6 +116,8 @@ export class NotebookClient {
     send: (message) => this.send(message),
     kernel: () => this.view.state?.runtime.kernel.state ?? null,
   });
+  /** The breakpoints of this page, the debug session, and the questions about the paused code. */
+  readonly debug = new DebugLink({ post: (message) => this.act(message), flush: (cellId) => this.flushed(cellId) });
 
   constructor(
     private readonly url: string,
@@ -166,6 +169,7 @@ export class NotebookClient {
       if (this.socket !== socket) return;
       this.open = false;
       this.socket = null;
+      this.debug.disconnected();
       if (this.stopped) return;
       const failures = this.view.failures + 1;
       this.publish({ connection: "reconnecting", failures });
@@ -192,6 +196,10 @@ export class NotebookClient {
         this.codeHelp.receive(message);
         return;
       }
+      if (message.t === "debug.vars" || message.t === "debug.eval") {
+        this.debug.receive(message);
+        return;
+      }
       state = reduce(this.view.state, message);
       if (message.t === "snapshot") this.widgets.reset(message.widgets, message.widgets_closed);
     } catch (error) {
@@ -201,6 +209,7 @@ export class NotebookClient {
       return;
     }
     this.view = { ...this.view, state };
+    if (message.t === "snapshot" || message.t === "runtime") this.debug.follow(state);
     if (message.t === "snapshot") this.afterSnapshot();
     else if (message.t === "ops" && message.actor === state.conn && message.ack !== null) this.acked(message.ack);
     else if (message.t === "reject") this.rejected(message);
@@ -461,6 +470,15 @@ export class NotebookClient {
   async run(cellIds: string[]): Promise<void> {
     await Promise.all(cellIds.map((id) => this.flushed(id)));
     this.act({ t: "exec", cells: cellIds, ...(this.outputColumns !== null && { columns: this.outputColumns }) });
+  }
+
+  /** Runs one code cell under the debugger, with this page's breakpoints: the kernel sets them on the code
+   * the server holds, so the cells they are in are sent first. */
+  async debugCell(cellId: string): Promise<void> {
+    const breakpoints = this.debug.breakpoints.all();
+    await Promise.all([cellId, ...Object.keys(breakpoints)].map((id) => this.flushed(id)));
+    const columns = this.outputColumns === null ? {} : { columns: this.outputColumns };
+    this.act({ t: "debug.start", cell: cellId, breakpoints, ...columns });
   }
 
   /** Starts a turn from an agent cell: the prompt is the cell's source. */

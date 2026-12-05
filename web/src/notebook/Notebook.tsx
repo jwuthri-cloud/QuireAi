@@ -31,7 +31,7 @@ function openProposals(turns: readonly Turn[]): Map<string, Proposal> {
 }
 
 function markOf(cellId: string, runtime: Runtime): CellMark {
-  if (runtime.running === cellId) return "running";
+  if (runtime.running === cellId) return runtime.debug?.paused === true ? "paused" : "running";
   if (runtime.queued.includes(cellId)) return "queued";
   if (runtime.stale.includes(cellId)) return "stale";
   return null;

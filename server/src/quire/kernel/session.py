@@ -36,6 +36,7 @@ IopubHandler = Callable[[str, dict[str, Any]], None]
 WIDGET_FLUSH_SECONDS = 0.03  # captured output is batched this long, like the output of a cell
 DEFAULT_COLUMNS = 100  # characters on a line of output, until a page says how many fit
 RICH_START_SECONDS = 30.0  # the first import of rich in a cold environment
+NO_DEBUGGER = "this kernel has no debugger (it needs ipykernel 6 or later, with debugpy)"
 _LENT_PACKAGES = ("rich", "markdown_it", "mdurl")  # pygments, the other one rich needs, comes with IPython
 HELPER_MODULE = "_quire_helper"
 _HELPER_SOURCE = (Path(__file__).parent / "kernel_helper.py").read_text()
@@ -96,6 +97,8 @@ class KernelSession:
         self._running = 0
         self.widgets = WidgetStore(self.send_comm)
         self._widget_flush: asyncio.TimerHandle | None = None
+        self.no_debugger: str | None = None  # why this kernel cannot debug (quire.kernel.debugger)
+        self.on_debug_event: Callable[[dict[str, Any]], None] | None = None
 
     # ---- lifecycle ----
     async def start(self) -> None:
@@ -118,6 +121,8 @@ class KernelSession:
             asyncio.create_task(self._watch()),
         ]
         info = await self._request(self._kc.shell_channel, "kernel_info_request", {})
+        debugs = "debugger" in info.get("supported_features", []) or info.get("debugger") is True
+        self.no_debugger = None if debugs else NO_DEBUGGER
         self._subshell = None
         if "kernel subshells" in info.get("supported_features", []):
             created = await self._request(self._kc.control_channel, "create_subshell_request", {})
@@ -202,6 +207,10 @@ class KernelSession:
         self._set_state("dead")
 
     def _on_iopub(self, message: dict[str, Any]) -> None:
+        if message["msg_type"] == "debug_event":  # whatever request it follows
+            if self.on_debug_event is not None:
+                self.on_debug_event(message["content"])
+            return
         if self.widgets.take(message):
             if self.widgets.pending and self._widget_flush is None:
                 loop = asyncio.get_running_loop()
@@ -370,3 +379,12 @@ class KernelSession:
             raise KernelBusy("the kernel did not answer in time") from None
         finally:
             self._replies.pop(msg_id, None)
+
+    # ---- debugging (quire.kernel.debugger) ----
+    async def debug_request(self, request: dict[str, Any], timeout: float) -> dict[str, Any]:
+        """Sends one Debug Adapter Protocol request on the control channel and returns the content of its
+        `debug_reply`. Raises TimeoutError when the kernel does not answer within `timeout` seconds."""
+        if self._kc is None:
+            raise KernelDied("the kernel is not running")
+        call = self._request(self._kc.control_channel, "debug_request", request)
+        return await asyncio.wait_for(call, timeout)

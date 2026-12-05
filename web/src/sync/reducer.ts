@@ -96,6 +96,8 @@ export function reduce(state: NotebookState | null, message: ServerMessage): Not
     case "vars.view":
       // Answers can overtake each other: the answer to an older request never replaces a newer one.
       return state.drawing !== null && message.id < state.drawing.id ? state : { ...state, drawing: message };
+    case "debug.vars":
+    case "debug.eval": // answers to one page's questions: the debug link takes them (debugger/link.ts)
     case "error":
       return state;
     case "complete":

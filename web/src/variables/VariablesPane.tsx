@@ -160,6 +160,12 @@ export function VariablesPane({ state, tabs, onHide }: VariablesPaneProps) {
           <X />
         </button>
       </div>
+      {kernel.state === "paused" && (
+        <p className="vars-line" role="status">
+          Paused in the debugger: these are the notebook's variables as they are now. The Debugger tab shows those of
+          the paused frame.
+        </p>
+      )}
       {empty !== null ? (
         <p className="vars-line" role="status">
           {empty}

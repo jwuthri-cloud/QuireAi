@@ -85,7 +85,7 @@ const SIDEBAR: { view: SidebarView; command: string; icon: LucideIcon }[] = [
 export function Toolbar({ state, ui, sidebar }: { state: NotebookState; ui: UiState; sidebar: SidebarView | null }) {
   const actions = useUiActions();
   const selected = state.cells.find((cell) => cell.id === ui.selected);
-  const busy = state.runtime.kernel.state === "busy";
+  const busy = state.runtime.kernel.state === "busy" || state.runtime.kernel.state === "paused";
   const off = (tool: Tool): boolean =>
     (tool.always !== true && selected === undefined) || (tool.command === "kernel.interrupt" && !busy);
 
