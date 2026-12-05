@@ -1,12 +1,14 @@
 /**
- * What a code editor gets from the live kernel: completion, docs on hover and by Shift+Tab, and the
- * signature of the call being typed. The kernel is reached through `KernelHelp` (sync/codeHelp.ts).
+ * What a code editor gets from the live kernel: completion (while typing, by Tab and by Ctrl+Space), docs
+ * on hover and by Shift+Tab, and the signature of the call being typed. The kernel is reached through
+ * `KernelHelp` (sync/codeHelp.ts).
  */
 
 import { autocompletion } from "@codemirror/autocomplete";
-import type { Extension } from "@codemirror/state";
+import { type Extension, Prec } from "@codemirror/state";
+import { keymap } from "@codemirror/view";
 import type { CompleteReply, InspectReply } from "../protocol/types";
-import { kernelCompletion } from "./kernelCompletion";
+import { kernelCompletion, tabKey } from "./kernelCompletion";
 import { kernelTooltips } from "./kernelTooltips";
 
 /** Cursor positions count Unicode code points, as Jupyter does. Null: no answer, use the editor's own. */
@@ -24,6 +26,7 @@ export const COMPLETION_DELAY_MS = 150;
 export function kernelHelp(getHelp: () => KernelHelp | null): Extension {
   return [
     autocompletion({ override: [kernelCompletion(getHelp)], activateOnTypingDelay: COMPLETION_DELAY_MS }),
+    Prec.high(keymap.of([tabKey])), // before the indent keymap, which takes Tab when this one does not
     kernelTooltips(getHelp),
   ];
 }

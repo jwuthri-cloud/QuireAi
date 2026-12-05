@@ -9,8 +9,13 @@ import {
   type CompletionContext,
   type CompletionResult,
   type CompletionSource,
+  acceptCompletion,
   completeFromList,
+  completionStatus,
+  startCompletion,
 } from "@codemirror/autocomplete";
+import type { EditorState } from "@codemirror/state";
+import type { KeyBinding } from "@codemirror/view";
 import type { CompleteReply } from "../protocol/types";
 import type { KernelHelp } from "./kernelHelp";
 import { toCodePoints, toUtf16 } from "./positions";
@@ -72,6 +77,31 @@ async function localResults(context: CompletionContext): Promise<(CompletionResu
   const sources = context.state.languageDataAt<CompletionSource | readonly (string | Completion)[]>("autocomplete", context.pos);
   return Promise.all(sources.map((source) => (typeof source === "function" ? source : completeFromList(source))(context)));
 }
+
+/** Tab asks for completions when the cursor is right after code: one cursor, no selection, and not at
+ * the start of a line or after a space. Anywhere else, Tab indents. */
+export function tabCompletesAt(state: EditorState): boolean {
+  const { ranges, main } = state.selection;
+  return ranges.length === 1 && main.empty && /\S/.test(state.sliceDoc(Math.max(0, main.head - 1), main.head));
+}
+
+/** Tab, as in Jupyter: with the list open it takes the chosen completion; right after code it opens the
+ * list; anywhere else the key goes on to the indent keymap. */
+export const tabKey: KeyBinding = {
+  key: "Tab",
+  run(view) {
+    const status = completionStatus(view.state);
+    if (status === "active") {
+      // A list that opened a moment ago takes nothing yet (the library's guard against a slip). The key
+      // is used up all the same: no indent under an open list.
+      acceptCompletion(view);
+      return true;
+    }
+    if (!tabCompletesAt(view.state)) return false;
+    // A list already on its way (the user typed a moment ago) is waited for, not asked for twice.
+    return status === "pending" || startCompletion(view);
+  },
+};
 
 /** The one completion source of a code editor. */
 export function kernelCompletion(getHelp: () => KernelHelp | null): CompletionSource {

@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ClientMessage, CompleteReply, KernelState } from "../protocol/types";
 import { COMPLETE_WAIT_MS, CodeHelp } from "../sync/codeHelp";
 import { callAt, signatureOf } from "./calls";
-import { kernelCompletion, kernelResult, mergeResults } from "./kernelCompletion";
+import { kernelCompletion, kernelResult, mergeResults, tabCompletesAt } from "./kernelCompletion";
 import type { KernelHelp } from "./kernelHelp";
 import { toCodePoints, toUtf16 } from "./positions";
 
@@ -18,6 +18,25 @@ function pythonState(doc: string): EditorState {
   ensureSyntaxTree(state, state.doc.length);
   return state;
 }
+
+describe("Tab", () => {
+  const at = (doc: string, anchor: number, head = anchor) => EditorState.create({ doc, selection: { anchor, head } });
+
+  it("asks for completions right after code", () => {
+    expect(tabCompletesAt(at("df.", 3))).toBe(true);
+    expect(tabCompletesAt(at("pri", 3))).toBe(true);
+    expect(tabCompletesAt(at("clip(", 5))).toBe(true);
+    expect(tabCompletesAt(at("x = 1\nx.", 8))).toBe(true);
+  });
+
+  it("indents at the start of a line, after a space and with a selection", () => {
+    expect(tabCompletesAt(at("", 0))).toBe(false);
+    expect(tabCompletesAt(at("if x:\n", 6))).toBe(false);
+    expect(tabCompletesAt(at("if x:\n    ", 10))).toBe(false);
+    expect(tabCompletesAt(at("x = ", 4))).toBe(false);
+    expect(tabCompletesAt(at("value", 0, 5))).toBe(false);
+  });
+});
 
 describe("cursor positions", () => {
   const text = 'a = "🙂"\nb';

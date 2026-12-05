@@ -422,6 +422,7 @@ The button at the right of the top bar shows or hides the panel.
 | `Shift+Tab` (in panel) | switch permission mode |
 | `Shift+Tab` (in a code cell) | the kernel's docs for the name at the cursor (after spaces only: dedent) |
 | `Ctrl+Space` (in a code cell) | completions from the kernel and the editor |
+| `Tab` (in a code cell) | right after code: the completions, and with the list open, the chosen one. Elsewhere: indent |
 
 In a code cell, completions come from the running kernel (attributes of live objects, dict keys, paths,
 magics) together with the editor's own, each with its kind. Hovering a name shows its signature and
