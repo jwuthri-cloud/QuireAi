@@ -75,6 +75,9 @@
   inset: 0;
   z-index: var(--z-palette);
   display: grid;
+  /* One cell as large as the window, never larger: with a cell sized by its content, a dialog that
+     holds a very long line would lie in the middle of that line, outside the window. */
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
   padding: var(--s4);
   background: color-mix(in oklab, var(--bg) 55%, transparent);
@@ -278,7 +281,7 @@
   color: var(--ink-3);
   user-select: none;
 }
-/* a file's changes: every hunk in one block that scrolls both ways, each line with its two numbers */
+/* a file's changes: each line with its two numbers; a long line wraps under its own text */
 .git-path {
   overflow-wrap: anywhere;
 }
@@ -286,9 +289,6 @@
   color: var(--warn);
 }
 .git-file-lines {
-  display: inline-block;
-  min-width: 100%;
-  vertical-align: top;
   border-radius: var(--r-sm);
   background: var(--bg-2);
 }
@@ -297,13 +297,30 @@
   overflow: visible;
   background: none;
 }
+.git-file-lines .ln {
+  display: grid;
+  grid-template-columns: 5ch 5ch 2ch minmax(0, 1fr);
+  column-gap: 1ch;
+}
 .git-no {
-  display: inline-block;
-  width: 5ch;
-  margin-right: 1ch;
   text-align: right;
   color: var(--ink-3);
   user-select: none;
+}
+.git-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* the words of a changed line that its other side does not have */
+.git-text mark {
+  border-radius: 2px;
+  color: inherit;
+}
+.ln-add mark {
+  background: color-mix(in srgb, var(--live) 30%, transparent);
+}
+.ln-del mark {
+  background: color-mix(in srgb, var(--bad) 30%, transparent);
 }
 .git-skip {
   margin: 0;

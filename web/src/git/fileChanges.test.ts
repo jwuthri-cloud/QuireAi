@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DiffLine } from "../lib/diff";
-import { type FileDiff, canShowChanges, changedFile, noteOf, numbered, shownOf } from "./fileChanges";
+import { type FileDiff, canShowChanges, changedFile, noteOf, numbered, shownOf, wordChanges } from "./fileChanges";
 import type { GitView } from "./store";
 import type { FileStatus } from "./types";
 
@@ -34,6 +34,44 @@ describe("the changes of a file", () => {
       [null, 6, "B2"],
       [6, 7, "c"],
     ]);
+  });
+
+  it("marks the words that differ between a removed line and the line that replaces it", () => {
+    expect(wordChanges("Second finding.", "Second finding, now with a number: 0.82.")).toEqual({
+      before: [{ text: "Second finding.", changed: false }],
+      after: [
+        { text: "Second finding", changed: false },
+        { text: ", now with a number: 0.82", changed: true },
+        { text: ".", changed: false },
+      ],
+    });
+    expect(wordChanges("    return x + 12", "    return 2 * x + 12")).toEqual({
+      before: [{ text: "    return x + 12", changed: false }],
+      after: [
+        { text: "    return ", changed: false },
+        { text: "2 * ", changed: true },
+        { text: "x + 12", changed: false },
+      ],
+    });
+    expect(wordChanges("  x = 1", "    x = 1")?.after[0]).toEqual({ text: "    ", changed: true });
+    // Too little in common: the two lines are shown whole.
+    expect(wordChanges("alpha beta gamma", "one two three four")).toBeNull();
+    expect(wordChanges("a b c d e f", "a x y z u v w")).toBeNull();
+    // A long line is compared too, as long as most of it is the same.
+    const long = Array.from({ length: 2000 }, (_, n) => `word${n}`).join(" ");
+    const after = wordChanges(long, long.replace("word1000", "changed"))!.after;
+    expect(after.filter((part) => part.changed).map((part) => part.text)).toEqual(["changed"]);
+  });
+
+  it("pairs removed lines with the added lines right after them, in order", () => {
+    const hunk = {
+      old_start: 1,
+      new_start: 1,
+      lines: [line("del", "a = 1"), line("del", "b = 2"), line("add", "a = 10"), line("add", "b = 20"), line("add", "c = 3"), line("same", "end")],
+    };
+    const rows = numbered(hunk);
+    expect(rows.map((row) => row.parts?.find((part) => part.changed)?.text ?? null)).toEqual(["1", "2", "10", "20", null, null]);
+    expect(numbered({ old_start: 1, new_start: 1, lines: [line("add", "only added")] })[0]!.parts).toBeNull();
   });
 
   it("counts the unchanged lines before each hunk and after the last", () => {
