@@ -22,6 +22,8 @@ import { rememberDrawer, storedDrawer } from "../drawer/stored";
 import type { EditorHandle } from "../editor/CodeEditor";
 import type { MentionData } from "../editor/mentions";
 import { FindBar, type FindHandle, findHasFocus } from "../find/FindBar";
+import { GitDiff } from "../git/GitDiff";
+import { useGitView } from "../git/GitParts";
 import { Resizer, rememberSize, storedSize } from "../lib/Resizer";
 import { ThemeMenu } from "../lib/ThemeMenu";
 import { Outline } from "../outline/Outline";
@@ -152,6 +154,13 @@ export function NotebookPage({ path, client, active }: NotebookPageProps) {
     return () => client.stop();
   }, [client]);
 
+  // Saved: the notebook's Git mark may have changed.
+  const git = useGitView();
+  const dirty = view.state?.runtime.dirty;
+  useEffect(() => {
+    if (dirty === false) void workspace.git.refresh();
+  }, [dirty, workspace]);
+
   // Going out of sight, the page gives up the keyboard but stays in its mode: an open editor is still
   // open when the page comes back, and gets the keyboard again, with its cursor where it was.
   useLayoutEffect(() => {
@@ -210,11 +219,12 @@ export function NotebookPage({ path, client, active }: NotebookPageProps) {
             flushSync(() => dispatch({ type: "find", open: true }));
             find.current?.focus();
           },
+          showDiff: () => workspace.git.showDiff(path),
         });
       },
     };
     return self;
-  }, [client, shown, workspace]);
+  }, [client, shown, workspace, path]);
 
   // Keep a valid selection: the first cell at start, a neighbour when the selected cell is deleted.
   const cells = view.state?.cells;
@@ -331,6 +341,15 @@ export function NotebookPage({ path, client, active }: NotebookPageProps) {
             </div>
             {ui.palette && <Palette />}
             {ui.prompt && <PromptEditor />}
+            {git.diff === path && (
+              <GitDiff
+                path={path}
+                client={client}
+                state={view.state}
+                drafts={view.drafts}
+                onClose={() => workspace.git.closeDiff()}
+              />
+            )}
           </UiActionsContext>
         )}
         <Notices notices={view.notices} />

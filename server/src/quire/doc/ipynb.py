@@ -97,9 +97,8 @@ def _digest(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def read(path: Path) -> tuple[Notebook, str]:
-    """Loads a notebook. Returns it with the digest of the file as read."""
-    data = path.read_bytes()
+def loads(data: bytes) -> Notebook:
+    """A notebook from the bytes of an .ipynb file. Raises ValueError or an nbformat error otherwise."""
     node = nbformat.reads(data.decode("utf-8"), as_version=4)
     if node.nbformat_minor < 5:
         # nbformat 4.5 introduced cell ids, which every Quire op relies on.
@@ -107,7 +106,13 @@ def read(path: Path) -> tuple[Notebook, str]:
     nbformat.validate(node)
     notebook = from_nbformat(node)
     arms.repair(notebook)  # another program may have moved or removed cells of a block of arms
-    return notebook, _digest(data)
+    return notebook
+
+
+def read(path: Path) -> tuple[Notebook, str]:
+    """Loads a notebook. Returns it with the digest of the file as read."""
+    data = path.read_bytes()
+    return loads(data), _digest(data)
 
 
 def write(path: Path, nb: Notebook, expected_digest: str | None, *, overwrite: bool = False) -> str:

@@ -25,6 +25,8 @@ export interface CommandContext {
   focusComposer(): void;
   /** Shows the find bar and puts the cursor in it. */
   openFind(): void;
+  /** Shows the notebook's changes against its last Git commit. */
+  showDiff(): void;
 }
 
 export interface Command {
@@ -239,6 +241,7 @@ export const COMMANDS: readonly Command[] = [
   { id: "claude.mode-ask", title: "Claude may: edit and run after asking", run: (ctx) => ctx.client.setMode("ask") },
   { id: "claude.mode-auto", title: "Claude may: edit and run without asking", run: (ctx) => ctx.client.setMode("auto") },
   { id: "view.find", title: "Find and replace in the cells", keys: "⌘F", run: (ctx) => ctx.openFind() },
+  { id: "git.diff", title: "Show the changes against the last Git commit", run: (ctx) => ctx.showDiff() },
   { id: "view.panel", title: "Show or hide the Claude panel", run: (ctx) => ctx.setPanel(!ctx.ui.panel) },
   { id: "view.terminal", title: "Show or hide the terminal", keys: "⌘J", run: (ctx) => toggleDrawer(ctx, "terminal") },
   { id: "view.variables", title: "Show or hide the variables", keys: "⌘⇧I", run: (ctx) => toggleDrawer(ctx, "variables") },

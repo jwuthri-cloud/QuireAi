@@ -5,6 +5,8 @@
 
 import { BookOpen, ChevronRight, FilePlus, Folder, FolderOpen, NotebookText, RefreshCw } from "lucide-react";
 import { type CSSProperties, type FormEvent, useEffect, useId, useMemo, useState, useSyncExternalStore } from "react";
+import { GitBar, GitFolderMark, GitMark, useGitView } from "../git/GitParts";
+import { changeOf, folderChanged } from "../git/store";
 import { dotClass, kernelText } from "../notebook/kernelDot";
 import type { KernelState } from "../protocol/types";
 import type { NotebookClient } from "../sync/client";
@@ -73,11 +75,20 @@ export function FilesView({ active }: { active: boolean }) {
   const { tabs } = useWorkspaceView();
   const rows = useMemo(() => treeRows(view.folders, view.expanded), [view.folders, view.expanded]);
   const [naming, setNaming] = useState(false);
+  const { status } = useGitView();
+  const repo = status !== null && status.repo ? status : null;
+  const { git } = workspace;
+  const reload = () => {
+    void files.refresh();
+    void git.refresh();
+  };
 
   // Shown again: files may have come or gone, and kernels started or stopped, since the last look.
   useEffect(() => {
-    if (active) void files.refresh();
-  }, [active, files]);
+    if (!active) return;
+    void files.refresh();
+    void git.refresh();
+  }, [active, files, git]);
 
   const click = (row: TreeRow) => {
     const { entry } = row;
@@ -96,10 +107,11 @@ export function FilesView({ active }: { active: boolean }) {
         <button className="icon-btn" title="New notebook in the selected folder" aria-label="New notebook" onClick={() => setNaming(true)}>
           <FilePlus />
         </button>
-        <button className="icon-btn" title="List the files again" aria-label="List the files again" onClick={() => void files.refresh()}>
+        <button className="icon-btn" title="List the files again" aria-label="List the files again" onClick={reload}>
           <RefreshCw />
         </button>
       </div>
+      <GitBar />
       {naming && <NewNotebook folder={view.selected} onDone={() => setNaming(false)} />}
       {[...view.problems.values()].map((problem) => (
         <p key={problem} className="files-problem" role="alert">
@@ -115,8 +127,10 @@ export function FilesView({ active }: { active: boolean }) {
             const open = entry.kind === "notebook" && tabs.open.includes(entry.path);
             const Icon = entry.kind === "folder" ? (row.open ? FolderOpen : Folder) : open ? BookOpen : NotebookText;
             const classes = ["files-entry", open && "is-open", entry.kind === "folder" && entry.path === view.selected && "is-selected"];
+            const change = repo !== null && entry.kind === "notebook" ? changeOf(repo, entry.path) : null;
+            const folderMark = repo !== null && entry.kind === "folder" && folderChanged(repo, entry.path);
             return (
-              <li key={entry.path}>
+              <li key={entry.path} className={change === null ? undefined : "has-git-mark"}>
                 <button
                   className={classes.filter(Boolean).join(" ")}
                   style={{ "--depth": row.depth } as CSSProperties}
@@ -129,7 +143,9 @@ export function FilesView({ active }: { active: boolean }) {
                   <Icon className="files-icon" />
                   <span className="files-name">{entry.name}</span>
                   {open ? <LiveKernelMark client={workspace.client(entry.path)} /> : entry.kernel !== null && <KernelMark state={entry.kernel} />}
+                  {folderMark && <GitFolderMark />}
                 </button>
+                {change !== null && <GitMark path={entry.path} change={change} />}
                 {row.loading && <p className="files-loading" style={{ "--depth": row.depth + 1 } as CSSProperties}>Loading…</p>}
               </li>
             );

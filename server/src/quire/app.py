@@ -22,6 +22,7 @@ from .auth import Access
 from .doc import ipynb
 from .doc.model import Cell, Notebook
 from .files import FolderListing, PathError, inside, list_folder, normal
+from .git_api import git_routes
 from .hub import Agent, Connection, Hub, NotebookPathError, Room
 from .terminal import Terminals
 
@@ -234,6 +235,7 @@ def create_app(
         Route("/api/files", files),
         Route("/api/notebooks", create_notebook, methods=["POST"]),
         Route("/api/prompt", system_prompt, methods=["GET", "PUT"]),
+        *git_routes(hub.root, refused),
         WebSocketRoute("/ws", socket),
         WebSocketRoute("/terminal", terminal),
     ]

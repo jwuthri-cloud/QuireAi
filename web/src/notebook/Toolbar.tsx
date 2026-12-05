@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { commandById } from "../commands/commands";
 import { ExportMenu } from "../export/ExportMenu";
+import { GitDiffButton } from "../git/GitParts";
 import type { CellKind } from "../protocol/types";
 import type { SidebarView } from "../shell/workspace";
 import type { NotebookState } from "../sync/reducer";
@@ -141,6 +142,7 @@ export function Toolbar({ state, ui, sidebar }: { state: NotebookState; ui: UiSt
       </select>
       <span className="grow" />
       <ExportMenu />
+      <GitDiffButton />
       <button className="icon-btn tool-text" title={hint("view.find")} onClick={() => actions.run("view.find")}>
         <Search />
         Find

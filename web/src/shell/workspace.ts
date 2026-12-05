@@ -7,6 +7,7 @@
  */
 
 import { createContext, useContext, useSyncExternalStore } from "react";
+import { GitStore } from "../git/store";
 import type { FolderListing } from "../protocol/types";
 import { NotebookClient } from "../sync/client";
 import { FilesStore } from "./files";
@@ -58,6 +59,8 @@ export class Workspace {
   private view: WorkspaceView;
   private readonly clients = new Map<string, NotebookClient>();
   private readonly listeners = new Set<() => void>();
+  /** The Git state of the served folder: the branch, the changed files, the diff on show. */
+  readonly git = new GitStore();
 
   private constructor(
     /** The served folder, as the server names it. */

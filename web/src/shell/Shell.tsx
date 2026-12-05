@@ -69,7 +69,10 @@ export function Shell({ workspace }: { workspace: Workspace }) {
   useEffect(() => {
     const onPop = () => workspace.follow(location.search);
     // Back in the window: files may have changed outside Quire.
-    const onFocus = () => void workspace.files.refresh();
+    const onFocus = () => {
+      void workspace.files.refresh();
+      void workspace.git.refresh();
+    };
     window.addEventListener("popstate", onPop);
     window.addEventListener("focus", onFocus);
     return () => {

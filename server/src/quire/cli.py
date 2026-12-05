@@ -1,7 +1,11 @@
-"""`quire [folder or notebook]`: starts the local server and opens the browser."""
+"""`quire [folder or notebook]`: starts the local server and opens the browser.
+
+`quire strip` is Git's clean filter instead: see quire.doc.strip.
+"""
 
 import argparse
 import asyncio
+import sys
 import webbrowser
 from pathlib import Path
 from urllib.parse import quote
@@ -17,6 +21,7 @@ from .agent.session import NotebookAgent
 from .agent.sidecar import folder_for
 from .app import create_app
 from .auth import Access
+from .doc import strip
 from .hub import Room
 
 WEB_DIST = Path(__file__).resolve().parents[3] / "web" / "dist"  # the built web app, in a source checkout
@@ -29,6 +34,9 @@ async def _check(backends: list[Backend]) -> None:
 
 
 def main() -> None:
+    if sys.argv[1:] == ["strip"]:  # a folder named "strip" is served with `quire ./strip`
+        strip.main()
+        return
     parser = argparse.ArgumentParser(prog="quire", description="A notebook where Claude is a cell.")
     parser.add_argument("target", nargs="?", default=".", help="a folder, or a notebook to open")
     parser.add_argument("--port", type=int, default=8765)
