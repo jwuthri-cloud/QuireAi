@@ -15,4 +15,5 @@ web/dist/
 # lock files stay on the machine that made them: they name the package index that machine uses
 server/uv.lock
 examples/uv.lock
+course/uv.lock
 web/package-lock.json
