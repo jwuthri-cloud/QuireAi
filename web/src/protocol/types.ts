@@ -421,6 +421,11 @@ export type ClientMessage =
   | { t: "agent.chat"; chat: string }
   | { t: "checkpoint"; turn: string; action: "keep" | "undo"; cells: string[] | null; force: boolean }
   | { t: "arms"; action: "stop" | "keep" | "discard"; group: string; arm: string | null }
+  /** A block made by hand: `new` makes block `group` below `cell` (null: at the end) with two empty arms,
+   * `add` adds an arm, `rename` names the block, or `arm` in it. */
+  | { t: "arms"; action: "new"; group: string; cell: string | null }
+  | { t: "arms"; action: "add"; group: string }
+  | { t: "arms"; action: "rename"; group: string; arm: string | null; title: string }
   | VarsViewRequest
   | VarsSummaryRequest
   /** A state change comes back to every page as a `widget.update` whose `echo` is this `id`. */

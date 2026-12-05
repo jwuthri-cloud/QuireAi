@@ -231,7 +231,8 @@ def render(block: Block) -> str:
     """The header's source: what a reader of the plain .ipynb, and Claude in the main chat, see of a block."""
     parts = [f"**✦ Arms** — {block.goal}"]
     for arm in block.arms:
-        parts.append(f"**{arm.id.upper()} · {arm.title}** ({arm.status})")
+        state = f" ({arm.status})" if arm.instruction else ""  # an arm made by hand has no agent's state
+        parts.append(f"**{arm.id.upper()} · {arm.title}**{state}")
         if arm.verdict.strip():
             parts.append(arm.verdict.strip())
         if arm.leaked:

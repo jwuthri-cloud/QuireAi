@@ -65,6 +65,20 @@
   color: var(--ink-1);
 }
 
+.arms-rename {
+  min-width: 0;
+  width: 14ch;
+  font: inherit;
+  color: var(--ink-1);
+  background: var(--surface-1);
+  border: 1px solid var(--accent);
+  border-radius: var(--r-sm);
+  padding: 0 4px;
+}
+.arms-goal .arms-rename {
+  width: 32ch;
+}
+
 .arms-tabs {
   display: flex;
   flex-wrap: wrap;

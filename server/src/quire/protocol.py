@@ -380,12 +380,17 @@ class CheckpointMessage(BaseModel):
 
 class ArmsMessage(BaseModel):
     """Decide about a block of arms. `stop` halts one arm, or all of them without `arm`. `keep` makes
-    one arm's cells and variables part of the notebook and removes the rest. `discard` removes it all."""
+    one arm's cells and variables part of the notebook and removes the rest. `discard` removes it all.
+
+    The user can also make a block by hand, with no agent: `new` makes block `group` (an id the browser
+    picks) below `cell`, with two arms; `add` adds an arm; `rename` sets the goal, or `arm`'s title."""
 
     t: Literal["arms"] = "arms"
-    action: Literal["stop", "keep", "discard"]
+    action: Literal["stop", "keep", "discard", "new", "add", "rename"]
     group: str
     arm: str | None = None  # required for `keep`
+    cell: str | None = None  # `new`: the block goes below this cell; None: at the end
+    title: str | None = None  # `rename`: the new name
 
 
 class VarsViewMessage(BaseModel):
