@@ -10,7 +10,9 @@ kernel variables, then answers, edits or runs code with your permission.
 - **Claude in the notebook.** Questions for Claude are cells; the side panel shares the same chats.
 - **Inspectable context.** Claude sees the notebook through an explicit context packet (cells, outputs,
   variables) that you can open and read.
-- **No API key.** Claude runs through your local `claude` CLI and its login.
+- **No API key.** Claude runs through your local `claude` CLI and its login. Codex and opencode work the
+  same way, through their own CLIs.
+- **Several notebooks in one window.** A files sidebar and a tab per notebook, each with its own kernel.
 - **Local only.** Serves on `127.0.0.1` behind a one-time login link.
 
 The [example notebooks](examples/README.md) show every feature below, with their outputs saved.
@@ -19,8 +21,8 @@ The [example notebooks](examples/README.md) show every feature below, with their
 
 - [Requirements](#requirements) · [Quick start](#quick-start) · [How Claude is reached](#how-claude-is-reached)
   · [The notebook's Python](#the-notebooks-python)
-- [Tour](#tour): cells, Claude in a cell and in the panel, modes, mentions, chats, arms, outputs, widgets,
-  outline, find, variables, terminal, themes, layout
+- [Tour](#tour): files and tabs, cells, Claude in a cell and in the panel, modes, mentions, chats, other
+  agents, arms, outputs, rich output, widgets, outline, find, variables, terminal, export, themes, layout
 - [Keys](#keys) · [Security model](#security-model) · [Limits](#limits) · [Project layout](#project-layout)
   · [Develop](#develop)
 
@@ -50,13 +52,13 @@ Quire is serving .../QuireAi/examples
 Ctrl+C stops it.
 ```
 
-`quire [folder or notebook]` serves that folder (default: the current one). With a folder, the start page
-lists the notebooks under it and makes new ones. Options:
+`quire [folder or notebook]` serves that folder (default: the current one), and opens the notebook if you
+name one. The files sidebar on the left browses the folder and makes new notebooks. Options:
 
 | Flag | Default | Meaning |
 |---|---|---|
 | `--port` | `8765` | port to serve on |
-| `--model` | your Claude Code default | Claude model to use |
+| `--model` | your Claude Code default | Claude model to use for new chats |
 | `--no-browser` | off | print the link, don't open it |
 | `--dev` | off | serve the API only, for the Vite dev server |
 
@@ -85,6 +87,27 @@ no API key and asks for none. If `claude` works in a terminal, Quire works.
 - **Chats** live in `~/.quire/sessions/`, never in the notebook. The notebook keeps only each question
   and its final answer.
 
+### Other agents: Codex and opencode
+
+A chat can also run on [Codex](https://github.com/openai/codex) (`codex app-server`) or
+[opencode](https://opencode.ai) (`opencode acp`), each through its own CLI and its own login. Quire looks
+for the command on your `PATH`, then in `~/.local/bin`, and never reads or sets a key.
+
+- **Choose the agent** in the picker beside the model picker in the panel's message box. An agent that
+  cannot run here is marked "not available"; its tooltip says why and which command fixes it (for
+  example `codex login`, or `opencode auth login`). Choose it again after you fix it: Quire checks once
+  more. The model picker lists the models the chat's agent offers.
+- **A chat belongs to one agent.** Choosing another agent in a chat that has turns opens a new chat. Arms
+  run on the agent of the chat that starts them.
+- **The same tools and modes.** These CLIs reach the notebook tools over a small MCP server on
+  `127.0.0.1`, with a token for each chat. Read, Ask and Auto are enforced on Quire's side, in each tool
+  call; the CLIs' own tools (shell, file edits) are turned off for the run, without touching your config
+  files.
+- They get the same system prompt as Claude, with one line in front that names them.
+
+Codex and opencode support is new: it is tested against the two CLIs' recorded protocols (codex-cli
+0.166, opencode 1.19), not yet in daily use.
+
 ## The notebook's Python
 
 Each notebook gets its own Jupyter kernel. Quire picks the Python for it in this order:
@@ -109,6 +132,19 @@ for a package that was not imported yet. [`examples/`](examples/README.md) has a
 notebooks.
 
 ## Tour
+
+### Files and tabs
+
+The sidebar on the left shows the **Files** of the served folder, or the **Outline** of the open notebook.
+`Cmd+Shift+E`, or the folder button of the toolbar, shows the files. The tree marks the notebooks open in a
+tab and those with a running kernel, and makes a new notebook in the selected folder.
+
+Each notebook opens in a tab in the top bar, with its own kernel, chats and panel. A switch keeps the
+scroll position and the selection, and a cell running in a hidden tab goes on. The open tabs come back
+after a reload. Closing a tab (or a middle click) closes the view only: the kernel keeps running. A right
+click on a tab has **Shut down the kernel**.
+
+![Notebooks open in tabs, the files sidebar with a dot for each running kernel, and log lines drawn by rich](docs/img/tabs-rich.png)
 
 ### Cells
 
@@ -224,6 +260,22 @@ In the `.ipynb` a block is ordinary cells: a summary cell, then the cells of eac
 
 Scripted HTML, Plotly and Mermaid each run in a sandboxed frame: see [Security model](#security-model).
 
+### Rich output
+
+The kernel draws four things with [rich](https://github.com/Textualize/rich): the result of a cell,
+`print` in the notebook, `logging`, and tracebacks. A list, a dict or a dataclass is laid out to the
+width of the page; log lines get their level and time; a traceback is a box with the code around each
+frame. The colours are the 16 standard ANSI colours, so the theme draws them, and a saved notebook reads
+the same in any Jupyter front end. Claude reads the text without the colour codes.
+
+- `print` keeps its text exactly. A `print` to a file, or of text with control characters (a `\r`
+  progress line, colour codes), is Python's own `print`. Imported modules keep Python's `print`.
+- `logging.basicConfig()` with no handler, stream, file or format gets rich's handler; a call that sets
+  its own format is left alone.
+- Quire uses the `rich` of the notebook's environment; when it has none, Quire lends its own copy, and
+  nothing else of Quire's packages. Hover the kernel's state to see which `rich` is in use.
+- To turn it off for a notebook, set `"rich_output": false` in its `quire` metadata.
+
 Claude looks at PNG and JPEG outputs as pictures. An image that exists only as SVG it reads as source
 text, so for a plot Claude should look at, keep PNG on (the default of matplotlib).
 
@@ -231,10 +283,13 @@ text, so for a plot Claude should look at, keep PNG on (the default of matplotli
 
 The controls of [ipywidgets](https://ipywidgets.readthedocs.io/) (sliders, text boxes, check boxes,
 buttons, boxes), `interact`, the Output widget (`with out:`) and `tqdm.notebook` progress bars work. Two
-tabs on one notebook show the same state. Widgets live in the kernel: after a kernel restart, or in a
-notebook read from disk, a widget shows one line in its place until you run its cell again. Only the
-widget classes of `@jupyter-widgets/base` and `@jupyter-widgets/controls` exist: a widget of another
-library shows one line that names what is missing. Quire never loads widget code from the web.
+browser tabs on one notebook show the same state. Widgets live in the kernel: after a kernel restart, or
+in a notebook read from disk, a widget shows one line in its place until you run its cell again.
+
+Widgets made with [anywidget](https://anywidget.dev) (`anywidget.AnyWidget`, Plotly's `FigureWidget`)
+work too. Their code comes from the kernel, so each one runs in a sandboxed frame, follows the theme,
+and reloads when its code changes. Other widget libraries show one line that names what is missing.
+Quire never loads widget code from the web.
 
 ![interact with a slider and a dropdown, and a tqdm progress bar](docs/img/widgets.png)
 
@@ -279,6 +334,18 @@ there).
 - Only you reach it: it is behind the same login as the notebook. Claude has no access to it.
 - macOS and Linux only.
 
+### Export
+
+The **Export** menu in the toolbar (also in the command palette) saves the open notebook as a file named
+after it. It holds what the page shows now, unsaved edits and hidden cells included.
+
+- **Python script (`.py`)** in [Jupytext](https://jupytext.readthedocs.io)'s percent format: `# %%`
+  starts a code cell, text cells are comments, questions to Claude and arms become Markdown cells,
+  IPython magics are commented out. No outputs.
+- **HTML file** with every output, that opens from disk with no network: plotly.js and mermaid are put in
+  the file only when a figure or a diagram needs them. Scripted outputs stay in sandboxed frames.
+- **PDF**: that HTML file, printed by the browser in a new tab.
+
 ### Themes
 
 The palette button in the top bar lists the themes; the command palette has them too ("Theme: ..."). Two
@@ -291,8 +358,7 @@ variables and operators each get their own colour. The choice is kept in the bro
 
 Drag the edge of the Claude panel, or of the drawer (terminal and variables), to resize it; the arrow keys
 work on the edge too, and a double click gives it its own size back. The sizes are kept in the browser.
-The button at the right of the top bar shows or hides the panel. The Quire name at the top left goes
-back to the start page.
+The button at the right of the top bar shows or hides the panel.
 
 `Cmd+Shift+P` opens the command palette: every command, with its key, to search by name.
 
@@ -312,7 +378,7 @@ back to the start page.
 | `o` | collapse or expand a question for Claude |
 | `←` / `→` | fold / unfold the section under the selected heading |
 | `Cmd+S` | save |
-| `Cmd+Shift+O` | show or hide the outline |
+| `Cmd+Shift+E` / `Cmd+Shift+O` | show or hide the files / the outline |
 | `Cmd+K` | ask in the panel |
 | `Cmd+J` | show or hide the terminal |
 | `Cmd+F` / `f` | find and replace in the cells |
@@ -334,10 +400,16 @@ you are willing to execute. Within that, it keeps a page or a notebook from doin
 - **A notebook from disk is untrusted.** Outputs that carry scripts (HTML with `<script>`, Plotly,
   Mermaid) run in frames with `sandbox="allow-scripts"` and no same-origin access: they cannot read the
   page or its cookie, or call Quire's API. Other HTML and the HTML of widgets are cleaned with DOMPurify
-  before they reach the page; Markdown is drawn without its raw HTML. Widget code comes only from Quire's own bundle, never from a URL.
+  before they reach the page; Markdown is drawn without its raw HTML. The code of ipywidgets comes from
+  Quire's own bundle, never from a URL. An anywidget's code comes from the kernel and runs in a sandboxed
+  frame; the page reads each message from that frame as untrusted.
+- **Paths stay in the served folder.** Every path from the page is checked: no absolute path, no `..`,
+  no symbolic link that leaves the folder.
 - **Claude works within its mode.** In Read mode it can only read; in Ask mode it asks before it runs
   code, and every edit can be undone. Cells you hide from Claude are left out of its context and its
-  tools refuse to read them. Claude has no access to the terminal.
+  tools refuse to read them. Claude has no access to the terminal. Codex and opencode get the same tools
+  through an MCP server on `127.0.0.1` that takes only the chat's own token and refuses requests from a
+  web page.
 
 ## Limits
 
@@ -347,7 +419,10 @@ you are willing to execute. Within that, it keeps a page or a notebook from doin
 - Each turn starts with a context packet of about 6,000 tokens: long cells, outputs and variables are
   cut to fit. Claude reads more with its tools (a cell, an output, a variable) when it needs to.
 - The terminal works on macOS and Linux only.
-- Widgets: only `@jupyter-widgets/base`, `@jupyter-widgets/controls` and the Output widget.
+- Widgets: `@jupyter-widgets/base`, `@jupyter-widgets/controls`, the Output widget and anywidget. An
+  anywidget's code is limited to 20 MB. anywidget support is tested against its front-end contract, not
+  yet with many real widgets.
+- Codex and opencode are new and less tried than Claude.
 - Lock files are not in the repository: installs resolve fresh, with a 7-day release cooldown.
 
 ## Project layout
@@ -355,10 +430,12 @@ you are willing to execute. Within that, it keeps a page or a notebook from doin
 ```
 server/     Python: Starlette + jupyter_client + claude-agent-sdk
   src/quire/
-    agent/    Claude conversations (the chat, the arms), tools, prompts, attachments
+    agent/    conversations (the chat, the arms), tools, prompts, attachments; backends/ for Claude,
+              Codex and opencode, and the MCP server for the CLIs
     context/  context packet: cells, variables, token budget
     doc/      notebook model, .ipynb I/O, checkpoints, blocks of arms
-    kernel/   kernel lifecycle, execution, variables, widgets
+    kernel/   kernel lifecycle, execution, variables, widgets, rich output
+    files.py  the files sidebar's folder listing and path checks
 web/        React + TypeScript + Vite, CodeMirror 6, plain CSS tokens
 examples/   example notebooks, one per feature, and their environment
 docs/img/   screenshots for this page

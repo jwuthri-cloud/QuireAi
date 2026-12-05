@@ -14,8 +14,12 @@ saved in the file. All data is made up.
 | [`06-arms.ipynb`](06-arms.ipynb) | arms: two approaches to outliers side by side in one block, before you keep one |
 | [`07-long-notebook.ipynb`](07-long-notebook.ipynb) | a longer notebook to try the outline, folding, find and replace, the variables drawer and the terminal |
 | [`08-analysis-with-claude.ipynb`](08-analysis-with-claude.ipynb) | a small end-to-end analysis: you load the data, Claude summarises, plots and explains it |
+| [`09-rich-output.ipynb`](09-rich-output.ipynb) | results, `print`, `logging` and tracebacks drawn by rich; where to try the Export menu |
 
 `demo.ipynb` is the older demo notebook.
+
+Open the folder in Quire and every notebook is in the files sidebar on the left; each one you open gets
+its own tab and kernel.
 
 On GitHub, Plotly figures and widgets do not show: GitHub draws neither. Open the notebooks in Quire to
 see them.
@@ -23,7 +27,8 @@ see them.
 ## Set up
 
 The notebooks need a few packages (pandas, matplotlib, seaborn, plotly, ipywidgets, tqdm), listed in
-[`pyproject.toml`](pyproject.toml). Make the environment in this folder: Quire uses the nearest `.venv`
+[`pyproject.toml`](pyproject.toml). `rich` is not in the list: when the environment has none, Quire lends
+its own copy to the kernel. Make the environment in this folder: Quire uses the nearest `.venv`
 above a notebook as its kernel.
 
 ```bash
