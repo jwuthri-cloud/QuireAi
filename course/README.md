@@ -31,8 +31,8 @@ The notebooks are plain `.ipynb` files: open them in Quire or in Jupyter.
 | 14 | [`14-evaluating-a-language-model`](14-evaluating-a-language-model.ipynb) | an eval set, per-class metrics, bootstrap intervals, comparing two prompts, a model as judge with a rubric | 9, 11 |
 | 15 | [`15-decision-model-with-gpt-6-luna`](15-decision-model-with-gpt-6-luna.ipynb) | the Decisions API: a policy-following decision (approve / escalate / reject) with probabilities, costs, thresholds, expected cost, calibration, dev and test sets | 9, 11, 14 |
 
-Parts 1 to 3 are saved with their outputs, so they also read on GitHub. **Part 4 is saved without outputs:**
-it calls a paid API, so you run it yourself with your own key.
+All notebooks are saved with the outputs of a real run, so they also read on GitHub. Part 4 calls a paid API:
+its saved outputs come from one run with `gpt-6-luna` in December 2026, and yours will differ in the details.
 
 ## Set up
 
@@ -78,7 +78,7 @@ per million output tokens for `gpt-6-luna`; the Decisions guide says its output 
 | 11 | 18 | < $0.01 |
 | 12 | 15 | < $0.01 |
 | 13 | 10 (5 of them embeddings) | < $0.01 |
-| 14 | 85, +80 for the exercises | < $0.05 |
+| 14 | 105, +100 for the exercises | < $0.05 |
 | 15 | 80, +40 for the exercises | < $0.05 |
 
 Answers from a model vary from run to run, so your outputs will differ in the details from anyone else's.
