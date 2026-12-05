@@ -286,10 +286,17 @@ and your notebook does not change until you keep one.
   can edit and run a cell in a tab: it runs with that arm's variables.
 - **Keep this arm** turns its cells into normal cells and applies its variables to yours (no re-run). The
   other arms go. **Discard all** removes the block; **Stop** halts one arm.
-- In **Ask** mode you approve the block once. In **Read** mode Claude cannot start arms.
+- In **Ask** mode you approve the block once. In **Read** mode Claude cannot start arms (a manual
+  block still works).
 - 2 to 4 arms per block, one block working at a time. `@3` counts a block as one cell. A cell in a tab
   shows `#4`: the place it gets when its arm is kept.
 - Arms work under Quire's own instructions for arms; your system prompt is for the chat.
+
+**Arms without an agent.** Click the Split button in the toolbar, or choose **New arms block** in a
+cell's `⋯` menu or in the command palette. A block of two empty arms appears below the selected cell.
+Double-click the block's name or an arm's name to rename it, and use **+ Arm** to add up to 4 arms. Each
+arm runs with its own copy of the kernel's variables, and **Keep this arm** and **Discard all** work as
+above. A manual block has no brief or verdict, and it works in every mode, Read included.
 
 What an arm shares with your notebook, because it is the same kernel:
 
