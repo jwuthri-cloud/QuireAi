@@ -8,7 +8,7 @@ import { isFigure, plotlyBody } from "../outputs/PlotlyOutput";
 import { mermaidBody } from "./MermaidDiagram";
 import { inlineScript, scriptJson } from "./SandboxFrame";
 import { type Draft, readAttachment } from "./attachments";
-import { formatBytes, formatSeconds, formatTokens } from "./format";
+import { formatBytes, formatDuration, formatExact, formatSeconds, formatTokens, formatWhen } from "./format";
 import { findMentions, splitMentions } from "./mentions";
 
 const key = (k: string, extra: Partial<{ shift: boolean; mod: boolean; alt: boolean; selection: boolean }> = {}) => ({
@@ -57,6 +57,31 @@ describe("format", () => {
       "180k",
     ]);
     expect([formatSeconds(0.42), formatSeconds(11.2), formatSeconds(75)]).toEqual(["0.4 s", "11 s", "1 min 15 s"]);
+  });
+});
+
+describe("the time of a run", () => {
+  it("writes how long it took in the unit that fits", () => {
+    const shown = [0.0004, 0.12, 0.9996, 3.21, 9.96, 42.4, 59.6, 185, 3599.7, 3725].map(formatDuration);
+    expect(shown).toEqual(["1 ms", "120 ms", "1.0 s", "3.2 s", "10 s", "42 s", "1 min 0 s", "3 min 5 s", "1 h 0 min", "1 h 2 min"]);
+  });
+
+  it("says when it was, the nearer the shorter", () => {
+    const now = new Date("2026-12-05T14:30:00Z");
+    const at = (iso: string, zone = "UTC") => formatWhen(new Date(iso), now, "en-GB", zone);
+    expect(at("2026-12-05T14:29:30Z")).toBe("just now");
+    expect(at("2026-12-05T14:30:20Z")).toBe("just now"); // a clock a little ahead
+    expect(at("2026-12-05T14:18:00Z")).toBe("12 min ago");
+    expect(at("2026-12-05T13:30:01Z")).toBe("59 min ago");
+    expect(at("2026-12-05T09:05:00Z")).toBe("today 09:05");
+    expect(at("2026-12-04T23:59:00Z")).toBe("yesterday 23:59");
+    expect(at("2026-12-03T14:05:00Z")).toBe("3 Dec, 14:05");
+    expect(at("2025-12-31T08:00:00Z")).toBe("31 Dec 2025, 08:00");
+    // The day is the reader's: 00:30 UTC on the 5th is still the 4th in New York, where it is 09:30 now.
+    expect(at("2026-12-05T00:30:00Z", "America/New_York")).toBe("yesterday 19:30");
+    // The clock and the date follow the reader's language. (The exact spaces and commas are the runtime's.)
+    expect(formatWhen(new Date("2026-12-05T09:05:00Z"), now, "en-US", "UTC")).toMatch(/^today 09:05\sAM$/u);
+    expect(formatExact(new Date("2026-12-05T14:05:32Z"), "en-GB", "UTC")).toMatch(/^Saturday,? 5 December 2026 at 14:05:32$/);
   });
 });
 

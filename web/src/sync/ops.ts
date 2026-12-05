@@ -73,6 +73,12 @@ function applyToCell(cell: Cell, op: Exclude<Op, { type: "cell.insert" | "cell.d
     }
     case "cell.exec_count":
       return withOutputs(cell, cell.outputs, op.count);
+    case "cell.timing": {
+      // Where nbformat keeps the times of a run. The whole entry: times of an earlier run say nothing now.
+      const execution: Record<string, string> = { "iopub.execute_input": op.started };
+      if (op.ended !== null) execution["shell.execute_reply"] = op.ended;
+      return { ...withOutputs(cell, cell.outputs), metadata: { ...cell.metadata, execution } };
+    }
     case "out.clear":
       return withOutputs(cell, []);
     case "out.append":

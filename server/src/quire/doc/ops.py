@@ -1,8 +1,9 @@
 """Operations on a notebook. Every change to a document, from the UI, the agent or the kernel, is an op.
 
 `apply` mutates the notebook and returns the ops that undo the change. Edit ops (`cell.*`) are
-invertible. Output ops (`out.*`) are written by the kernel at high volume and are not undoable, so
-they return no inverse; `out.set` exists to restore outputs when an edit op dropped them.
+invertible. Output ops (`out.*`, and the count and the times of a run) are written by the kernel at
+high volume and are not undoable, so they return no inverse; `out.set` exists to restore outputs when
+an edit op dropped them.
 """
 
 from typing import Annotated, Any, Literal
@@ -10,6 +11,11 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, Field, TypeAdapter
 
 from .model import QUIRE, Cell, CellKind, Notebook
+
+# Where nbformat keeps the times of a code cell's last run: `metadata.execution`, by kernel message.
+EXECUTION = "execution"
+RUN_STARTED = "iopub.execute_input"
+RUN_ENDED = "shell.execute_reply"
 
 
 class OpError(ValueError):
@@ -59,6 +65,16 @@ class CellExecCount(BaseModel):
     count: int | None
 
 
+class CellTiming(BaseModel):
+    """When the cell's last run started and ended, in UTC as ISO 8601. `ended` None: the run is going.
+    Kept the way nbformat keeps it, in the cell's `metadata.execution`, so JupyterLab reads it too."""
+
+    type: Literal["cell.timing"] = "cell.timing"
+    id: str
+    started: str
+    ended: str | None = None
+
+
 class OutClear(BaseModel):
     type: Literal["out.clear"] = "out.clear"
     id: str
@@ -105,6 +121,7 @@ Op = Annotated[
     | CellKindSet
     | CellMeta
     | CellExecCount
+    | CellTiming
     | OutClear
     | OutAppend
     | OutReplace
@@ -183,6 +200,11 @@ def apply(nb: Notebook, op: Op) -> list[Op]:
     # ---- output ops: not undoable ----
     if isinstance(op, CellExecCount):
         cell.execution_count = op.count
+    elif isinstance(op, CellTiming):
+        times = {RUN_STARTED: op.started}
+        if op.ended is not None:
+            times[RUN_ENDED] = op.ended
+        cell.metadata[EXECUTION] = times  # the whole entry: times of an earlier run say nothing now
     elif isinstance(op, OutClear):
         cell.outputs = []
     elif isinstance(op, OutAppend):

@@ -280,7 +280,7 @@ describe("static code", () => {
     const html = renderToString(
       <ClientProvider client={client}>
         <UiActionsContext value={{ run() {}, select() {}, edit() {} } as unknown as UiActions}>
-          <CodeBody cell={cell} source={SOURCE} selected={false} editing={false} focusPoint={null} diffBefore={null} />
+          <CodeBody cell={cell} source={SOURCE} selected={false} editing={false} focusPoint={null} diffBefore={null} running={false} />
         </UiActionsContext>
       </ClientProvider>,
     );

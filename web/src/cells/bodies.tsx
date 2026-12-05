@@ -10,6 +10,7 @@ import { useUiActions } from "../notebook/ui";
 import type { Cell } from "../protocol/types";
 import { useClient } from "../sync/store";
 import { CellOutputs } from "./CellOutputs";
+import { RunInfo } from "./RunInfo";
 import { useCellEditor } from "./useCellEditor";
 
 export interface BodyProps {
@@ -50,8 +51,14 @@ function StaticCode({ source, before }: { source: string; before: string | null 
   return <>{nodes}</>;
 }
 
-export function CodeBody(props: BodyProps & { diffBefore: string | null }) {
-  const { cell, source, selected, editing, focusPoint, diffBefore } = props;
+interface CodeBodyProps extends BodyProps {
+  diffBefore: string | null;
+  /** The cell runs now (also while the debugger holds it). */
+  running: boolean;
+}
+
+export function CodeBody(props: CodeBodyProps) {
+  const { cell, source, selected, editing, focusPoint, diffBefore, running } = props;
   const editOnPress = useEditOnPress(cell.id);
   const editor = useCellEditor(cell, editing, focusPoint);
   const client = useClient();
@@ -69,6 +76,7 @@ export function CodeBody(props: BodyProps & { diffBefore: string | null }) {
           {debug.marks}
         </pre>
       )}
+      <RunInfo cell={cell} running={running} />
       <CellOutputs cell={cell} />
     </>
   );

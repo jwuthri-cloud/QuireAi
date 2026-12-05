@@ -100,6 +100,8 @@ export type Op =
   | { type: "cell.kind"; id: string; kind: CellKind }
   | { type: "cell.meta"; id: string; patch: Record<string, unknown> }
   | { type: "cell.exec_count"; id: string; count: number | null }
+  /** When the cell's last run started and ended (ISO 8601, UTC); `ended` null while it runs. */
+  | { type: "cell.timing"; id: string; started: string; ended: string | null }
   | { type: "out.clear"; id: string }
   | { type: "out.append"; id: string; output: Output }
   | { type: "out.replace"; id: string; index: number; output: Output }

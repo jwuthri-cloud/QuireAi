@@ -14,12 +14,13 @@ import time
 from collections import deque
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from types import EllipsisType
 from typing import Any, Literal
 
 from ..doc.arms import key_of
 from ..doc.model import Cell, Notebook
-from ..doc.ops import Op, OutAppend, OutClear, apply
+from ..doc.ops import CellTiming, Op, OutAppend, OutClear, apply
 from ..doc.store import NotebookStore
 from .outputs import CellOutputs, DisplayRegistry, coalesce
 from .session import HELPER_MODULE, EvaluationError, KernelBusy, KernelDied, KernelSession
@@ -260,6 +261,10 @@ class Executor:
                 timer = loop.call_later(FLUSH_SECONDS, flush)
 
         flush()
+        # The cell keeps when its run started and ended (the time in the queue is not part of it). The
+        # end is written whatever stops the run: an error, an interrupt, a kernel that died.
+        began = _now()
+        self.store.apply_outputs([CellTiming(id=cell_id, started=began)])
         started = time.monotonic()
         try:
             reply = await self.session.execute(cell.source, on_iopub=on_iopub, arm=arm)
@@ -267,6 +272,7 @@ class Executor:
             if timer is not None:
                 timer.cancel()
             flush()
+            self.store.apply_outputs([CellTiming(id=cell_id, started=began, ended=_now())])
         changes = await self._variable_changes(arm)
         if arm is None:
             for name in changes.removed:
@@ -340,6 +346,11 @@ class Executor:
         if arm is None or None not in self._prints:
             return []
         return (await self._variable_changes(None)).rebound
+
+
+def _now() -> str:
+    """The time now in UTC, as nbformat writes the times of a run: 2026-12-05T16:43:06.574123Z."""
+    return datetime.now(UTC).isoformat(timespec="microseconds").replace("+00:00", "Z")
 
 
 def _error_of(reply: dict[str, Any]) -> dict[str, str] | None:

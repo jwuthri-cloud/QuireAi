@@ -54,6 +54,25 @@ describe("applyOp", () => {
     expect([counted.execution_count, counted.rev, counted.out_rev]).toEqual([4, 0, 1]);
   });
 
+  it("keeps the times of a run where nbformat keeps them, like the server", () => {
+    const stale = { "iopub.status.idle": "2020-01-01T00:00:00.000000Z" };
+    const before = [cell("a", { metadata: { tags: ["keep"], execution: stale } })];
+    const started = applyOp(before, { type: "cell.timing", id: "a", started: "2026-12-05T16:00:00.000000Z", ended: null })[0]!;
+    expect(started.metadata).toEqual({ tags: ["keep"], execution: { "iopub.execute_input": "2026-12-05T16:00:00.000000Z" } });
+    const ended = applyOp([started], {
+      type: "cell.timing",
+      id: "a",
+      started: "2026-12-05T16:00:00.000000Z",
+      ended: "2026-12-05T16:00:02.500000Z",
+    })[0]!;
+    expect(ended.metadata.execution).toEqual({
+      "iopub.execute_input": "2026-12-05T16:00:00.000000Z",
+      "shell.execute_reply": "2026-12-05T16:00:02.500000Z",
+    });
+    expect([ended.rev, ended.out_rev]).toEqual([0, 2]);
+    expect(before[0]!.metadata.execution).toBe(stale);
+  });
+
   it("drops outputs when a code cell becomes another kind", () => {
     const before = [cell("a", { outputs: [stream("1")], execution_count: 3 })];
     const prose = applyOp(before, { type: "cell.kind", id: "a", kind: "markdown" })[0]!;

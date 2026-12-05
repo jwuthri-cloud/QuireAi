@@ -10,6 +10,7 @@ from quire.doc.ops import (
     CellMeta,
     CellMove,
     CellSource,
+    CellTiming,
     OpError,
     OutAppend,
     OutClear,
@@ -151,6 +152,26 @@ def test_output_ops():
     assert nb.cell("b").outputs[1]["data"]["text/plain"] == "v2"
     assert apply(nb, OutClear(id="b")) == []
     assert nb.cell("b").outputs == []
+
+
+def test_the_times_of_a_run_go_where_nbformat_keeps_them():
+    nb = sample()
+    cell = nb.cell("b")
+    cell.metadata = {"tags": ["keep"], "execution": {"iopub.status.idle": "2020-01-01T00:00:00.000000Z"}}
+    revision = cell.out_rev
+
+    assert apply(nb, CellTiming(id="b", started="2026-12-05T16:00:00.000000Z")) == []  # not undoable
+    assert cell.metadata["execution"] == {"iopub.execute_input": "2026-12-05T16:00:00.000000Z"}
+    ended = CellTiming(id="b", started="2026-12-05T16:00:00.000000Z", ended="2026-12-05T16:00:02.500000Z")
+    apply(nb, ended)
+    assert cell.metadata == {
+        "tags": ["keep"],
+        "execution": {
+            "iopub.execute_input": "2026-12-05T16:00:00.000000Z",
+            "shell.execute_reply": "2026-12-05T16:00:02.500000Z",
+        },
+    }
+    assert (cell.rev, cell.out_rev) == (0, revision + 2)
 
 
 @pytest.mark.parametrize(
