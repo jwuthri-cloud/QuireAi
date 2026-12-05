@@ -356,3 +356,17 @@ class KernelSession:
         """Calls a function of the injected helper, for example helper("variables()")."""
         expression = f"__import__({HELPER_MODULE!r}).{call}"
         return await self.evaluate(expression, timeout=timeout, on_main=on_main)
+
+    async def query(self, msg_type: str, content: dict[str, Any], *, timeout: float) -> dict[str, Any]:
+        """Sends a request that only reads the kernel (`complete_request`, `inspect_request`) and returns
+        its reply's content. Like `evaluate`, it goes to the subshell when there is one, so it is answered
+        while a cell runs; it raises KernelBusy when no reply comes within `timeout` seconds."""
+        if self._kc is None:
+            raise KernelDied("the kernel is not running")
+        msg_id = self._send(self._kc.shell_channel, msg_type, content, self._subshell)
+        try:
+            return await asyncio.wait_for(self._replies[msg_id], timeout)
+        except TimeoutError:
+            raise KernelBusy("the kernel did not answer in time") from None
+        finally:
+            self._replies.pop(msg_id, None)

@@ -369,6 +369,26 @@ class VarsViewMessage(BaseModel):
     descending: bool = False
 
 
+class CompleteRequest(BaseModel):
+    """Ask the kernel what could go at the cursor of a code cell. The answer is a `complete`, to this
+    connection only. Nothing starts a kernel: with none, or a busy one without subshells, it is empty."""
+
+    t: Literal["complete"] = "complete"
+    id: int = Field(ge=0)  # the page's number for this request: echoed in the answer
+    code: str = Field(max_length=1_000_000)  # the whole cell
+    cursor: int = Field(ge=0)  # in Unicode code points, as Jupyter counts
+
+
+class InspectRequest(BaseModel):
+    """Ask the kernel about the name at the cursor: its signature and docstring. The answer is an
+    `inspect`, to this connection only."""
+
+    t: Literal["inspect"] = "inspect"
+    id: int = Field(ge=0)
+    code: str = Field(max_length=1_000_000)
+    cursor: int = Field(ge=0)  # in Unicode code points
+
+
 class WidgetStateChange(WidgetValues):
     """The user changed a control: these keys of the model's state have new values."""
 
@@ -413,7 +433,9 @@ ClientMessage = Annotated[
     | CheckpointMessage
     | ArmsMessage
     | VarsViewMessage
-    | WidgetMessage,
+    | WidgetMessage
+    | CompleteRequest
+    | InspectRequest,
     Field(discriminator="t"),
 ]
 CLIENT_MESSAGE: TypeAdapter[ClientMessage] = TypeAdapter(ClientMessage)
@@ -525,6 +547,32 @@ class VarsView(BaseModel):
     descending: bool = False
 
 
+class Completion(BaseModel):
+    text: str  # replaces the code from `start` to `end`
+    type: str | None = None  # IPython's kind: "function", "instance", "module", "keyword", "path", ...
+    signature: str | None = None  # "(a, b=1)" for a function, when IPython knows it
+
+
+class CompleteReply(BaseModel):
+    """What the kernel offers at the cursor of a `complete` request. Empty when it cannot answer now:
+    the page then offers only what its editor finds."""
+
+    t: Literal["complete"] = "complete"
+    id: int  # of the request this answers
+    start: int = 0  # in Unicode code points
+    end: int = 0
+    matches: list[Completion] = Field(default_factory=list)
+
+
+class InspectReply(BaseModel):
+    """What the kernel knows about the name at the cursor of an `inspect` request."""
+
+    t: Literal["inspect"] = "inspect"
+    id: int  # of the request this answers
+    found: bool = False
+    text: str = ""  # IPython's text: signature, docstring, type; with ANSI colour codes
+
+
 class WidgetOpen(BaseModel):
     """The kernel made a widget model."""
 
@@ -600,6 +648,8 @@ ServerMessage = (
     | WidgetsCleared
     | WidgetIdle
     | ErrorMessage
+    | CompleteReply
+    | InspectReply
 )
 
 # ---------------------------------------------------------------- the terminal's own socket

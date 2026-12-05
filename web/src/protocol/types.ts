@@ -364,7 +364,21 @@ export type ClientMessage =
   | { t: "arms"; action: "stop" | "keep" | "discard"; group: string; arm: string | null }
   | VarsViewRequest
   /** A state change comes back to every page as a `widget.update` whose `echo` is this `id`. */
-  | { t: "widget.msg"; id: string; comm: string; data: WidgetData; buffers: string[] };
+  | { t: "widget.msg"; id: string; comm: string; data: WidgetData; buffers: string[] }
+  | CodeHelpRequest;
+
+/**
+ * Ask the kernel what could go at the cursor of a code cell (`complete`), or about the name there
+ * (`inspect`). `id` is echoed in the answer, which goes to this page only. `cursor` counts Unicode
+ * code points, as Jupyter does. Nothing starts a kernel: with none, the answer is empty.
+ */
+export interface CodeHelpRequest {
+  t: "complete" | "inspect";
+  id: number;
+  /** The whole cell. */
+  code: string;
+  cursor: number;
+}
 
 /** Draw one kernel variable for the Variables pane. The answer is a `vars.view`, to this page only. */
 export interface VarsViewRequest {
@@ -440,6 +454,35 @@ export interface VarsView {
   descending: boolean;
 }
 
+export interface Completion {
+  /** Replaces the code from `start` to `end`. */
+  text: string;
+  /** IPython's kind: "function", "instance", "module", "keyword", "path", ... */
+  type: string | null;
+  /** "(a, b=1)" for a function, when IPython knows it. */
+  signature: string | null;
+}
+
+/** What the kernel offers at the cursor. Empty when it cannot answer now. Positions in code points. */
+export interface CompleteReply {
+  t: "complete";
+  /** Of the request this answers. */
+  id: number;
+  start: number;
+  end: number;
+  matches: Completion[];
+}
+
+/** What the kernel knows about the name at the cursor. */
+export interface InspectReply {
+  t: "inspect";
+  /** Of the request this answers. */
+  id: number;
+  found: boolean;
+  /** IPython's text: signature, docstring, type; with ANSI colour codes. */
+  text: string;
+}
+
 export type ServerMessage =
   | Snapshot
   | OpsMessage
@@ -453,7 +496,9 @@ export type ServerMessage =
   | { t: "context.report"; report: ContextReport }
   | VarsView
   | WidgetNews
-  | { t: "error"; message: string };
+  | { t: "error"; message: string }
+  | CompleteReply
+  | InspectReply;
 
 // ---------------------------------------------------------------- HTTP
 

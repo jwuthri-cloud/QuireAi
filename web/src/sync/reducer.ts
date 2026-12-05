@@ -98,6 +98,9 @@ export function reduce(state: NotebookState | null, message: ServerMessage): Not
       return state.drawing !== null && message.id < state.drawing.id ? state : { ...state, drawing: message };
     case "error":
       return state;
+    case "complete":
+    case "inspect":
+      return state; // for the editor that asked (sync/codeHelp.ts)
   }
 }
 

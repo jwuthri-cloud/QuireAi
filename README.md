@@ -385,6 +385,13 @@ The button at the right of the top bar shows or hides the panel.
 | `Cmd+Shift+I` | show or hide the variables |
 | `Cmd+Shift+P` | all commands |
 | `Shift+Tab` (in panel) | switch permission mode |
+| `Shift+Tab` (in a code cell) | the kernel's docs for the name at the cursor (after spaces only: dedent) |
+| `Ctrl+Space` (in a code cell) | completions from the kernel and the editor |
+
+In a code cell, completions come from the running kernel (attributes of live objects, dict keys, paths,
+magics) together with the editor's own, each with its kind. Hovering a name shows its signature and
+docstring, and typing `(` or `,` in a call shows that call's signature (`Esc` closes it). With ipykernel 7
+or later it works while a cell runs. With the kernel off, only the editor's own completion is there: typing never starts a kernel.
 
 On Linux, `Ctrl` takes the place of `Cmd`.
 

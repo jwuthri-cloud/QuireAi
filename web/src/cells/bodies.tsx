@@ -8,6 +8,7 @@ import { diffLines } from "../lib/diff";
 import { useUiActions } from "../notebook/ui";
 import { Outputs } from "../outputs/Outputs";
 import type { Cell } from "../protocol/types";
+import { useClient } from "../sync/store";
 import { useCellEditor } from "./useCellEditor";
 
 export interface BodyProps {
@@ -52,12 +53,13 @@ export function CodeBody(props: BodyProps & { diffBefore: string | null }) {
   const { cell, source, selected, editing, focusPoint, diffBefore } = props;
   const editOnPress = useEditOnPress(cell.id);
   const editor = useCellEditor(cell, editing, focusPoint);
+  const client = useClient();
   // A cell Claude edited keeps showing the diff until the user starts typing in it.
   const mounted = selected && (editing || diffBefore === null);
   return (
     <>
       {mounted ? (
-        <CodeEditor flavor="python" {...editor} />
+        <CodeEditor flavor="python" {...editor} kernel={client.codeHelp} />
       ) : (
         <pre className="code" onMouseDown={editOnPress}>
           <StaticCode source={source} before={diffBefore} />

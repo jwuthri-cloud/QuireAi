@@ -95,6 +95,41 @@
   color: var(--accent-ink);
 }
 
+/* The signature IPython gives a completion, beside the list. */
+.cm-editor.cm-quire .cm-completionInfo {
+  padding: 3px 10px;
+  border-radius: var(--r-sm);
+  background: var(--raise);
+  box-shadow: var(--raise-shadow);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+/* ---------- the kernel's docs: hover, Shift+Tab, and the signature of the call being typed ---------- */
+.cm-editor.cm-quire .kernel-doc-text {
+  margin: 0;
+  padding: var(--s2) var(--s3);
+  max-width: min(640px, 80vw);
+  max-height: 320px;
+  overflow: auto;
+  font-family: var(--font-mono);
+  font-size: var(--t-sm);
+  line-height: 1.5;
+  color: var(--ink-1);
+}
+.cm-editor.cm-quire .kernel-signature {
+  padding: var(--s1) var(--s3);
+  max-width: min(640px, 80vw);
+  max-height: 120px;
+  overflow: auto;
+  font-family: var(--font-mono);
+  font-size: var(--t-sm);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  color: var(--ink-1);
+}
+
 /* ---------- syntax classes shared by editors and static code (see editor/highlight.tsx) ---------- */
 .tok-h {
   font-weight: var(--w-semi);

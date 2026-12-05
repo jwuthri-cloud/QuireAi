@@ -13,6 +13,7 @@ import { Annotation, EditorState, type Extension, Prec } from "@codemirror/state
 import { EditorView, drawSelection, highlightSpecialChars, keymap, placeholder } from "@codemirror/view";
 import { type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef } from "react";
 import { quireHighlighter } from "./highlight";
+import { type KernelHelp, kernelHelp } from "./kernelHelp";
 import { type MentionData, mentionCompletion, mentionMarks } from "./mentions";
 
 export type EditorFlavor = "python" | "markdown" | "prompt";
@@ -38,6 +39,8 @@ export interface EditorProps {
   placeholder?: string;
   /** Prompt editors: what `@` and `$` complete to. */
   mentions?: () => MentionData;
+  /** Code editors: completion and docs from the live kernel, on top of the editor's own completion. */
+  kernel?: KernelHelp;
   onChange(text: string): void;
   onFocus?(): void;
   onBlur?(): void;
@@ -50,7 +53,11 @@ export interface EditorProps {
 const External = Annotation.define<true>();
 const NO_MENTIONS: MentionData = { cells: [], variables: [] };
 
-function flavorExtensions(flavor: EditorFlavor, mentions: () => MentionData): Extension[] {
+function flavorExtensions(
+  flavor: EditorFlavor,
+  mentions: () => MentionData,
+  kernel: () => KernelHelp | null,
+): Extension[] {
   switch (flavor) {
     case "python":
       return [
@@ -60,7 +67,7 @@ function flavorExtensions(flavor: EditorFlavor, mentions: () => MentionData): Ex
         bracketMatching(),
         closeBrackets(),
         highlightSelectionMatches(),
-        autocompletion(),
+        kernelHelp(kernel),
         keymap.of([...closeBracketsKeymap, indentWithTab]),
       ];
     case "markdown":
@@ -95,7 +102,11 @@ export function CodeEditor(props: EditorProps) {
           syntaxHighlighting(quireHighlighter),
           EditorView.editorAttributes.of({ class: `cm-quire cm-quire--${first.flavor}` }),
           first.placeholder === undefined ? [] : placeholder(first.placeholder),
-          ...flavorExtensions(first.flavor, () => latest.current.mentions?.() ?? NO_MENTIONS),
+          ...flavorExtensions(
+            first.flavor,
+            () => latest.current.mentions?.() ?? NO_MENTIONS,
+            () => latest.current.kernel ?? null,
+          ),
           first.extensions ?? [],
           // Same precedence as the completion keymap but later in the list: Enter and Escape reach
           // these only when no completion list is open.

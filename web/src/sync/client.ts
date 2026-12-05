@@ -21,6 +21,7 @@ import type {
   VarsViewRequest,
 } from "../protocol/types";
 import { CellEditors } from "../find/editors";
+import { CodeHelp } from "./codeHelp";
 import { WidgetLink, isWidgetNews } from "../widgets/link";
 import { QUIRE, withArm } from "./ops";
 import { type NotebookState, reduce } from "./reducer";
@@ -109,6 +110,11 @@ export class NotebookClient {
   });
   /** The open editors of this notebook's cells, for its find bar. Each open notebook has its own. */
   readonly editors = new CellEditors();
+  /** Completion and docs from the live kernel, for the code editors. Answers go to this page only. */
+  readonly codeHelp = new CodeHelp({
+    send: (message) => this.send(message),
+    kernel: () => this.view.state?.runtime.kernel.state ?? null,
+  });
 
   constructor(
     private readonly url: string,
@@ -180,6 +186,10 @@ export class NotebookClient {
       }
       if (isWidgetNews(message)) {
         this.widgets.receive(message);
+        return;
+      }
+      if (message.t === "complete" || message.t === "inspect") {
+        this.codeHelp.receive(message);
         return;
       }
       state = reduce(this.view.state, message);

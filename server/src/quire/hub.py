@@ -22,6 +22,7 @@ from .doc.model import QUIRE
 from .doc.ops import CellKindSet, CellSource, OpError, touched_cell
 from .doc.store import Batch, Conflict, NotebookStore
 from .files import PathError, inside
+from .kernel import code_help
 from .kernel.executor import Executor, RunResult
 from .kernel.interpreter import KernelUnavailable, choose_interpreter
 from .kernel.session import EvaluationError, KernelBusy, KernelDied, KernelSession, KernelState
@@ -190,6 +191,8 @@ class Room:
                 self._spawn(self._view_variable(connection, message))  # the kernel may take a while
             case p.WidgetMessage():
                 self._to_widget(connection, message)
+            case p.CompleteRequest() | p.InspectRequest():
+                self._spawn(self._code_help(connection, message))  # the kernel may take a while
 
     def _edit(self, connection: Connection, message: p.EditMessage) -> None:
         try:
@@ -401,6 +404,9 @@ class Room:
 
     async def _view_variable(self, connection: Connection, message: p.VarsViewMessage) -> None:
         connection.send(await view_variable(self.session, message))
+
+    async def _code_help(self, connection: Connection, message: p.CompleteRequest | p.InspectRequest) -> None:
+        connection.send(await code_help.answer(self.session, message))
 
     def _to_widget(self, connection: Connection, message: p.WidgetMessage) -> None:
         """A widget on a page talks to its model in the kernel."""
