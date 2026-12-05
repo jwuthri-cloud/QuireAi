@@ -24,6 +24,8 @@ interface ArmsBlockProps {
   children: ReactNode;
 }
 
+const MAX_ARMS = 4; // as the server's doc/arms.py
+
 type State = "working" | ArmInfo["status"];
 
 function stateOf(arm: ArmInfo, turn: Turn | undefined): State {
@@ -39,6 +41,39 @@ const DOT: Record<State, string> = {
   stopped: "dot",
   running: "dot",
 };
+
+/** A name that turns into a text box on double-click: Enter or leaving the box keeps it, Escape drops it. */
+function Rename({ name, label, onRename }: { name: string; label: string; onRename(title: string): void }) {
+  const [editing, setEditing] = useState(false);
+  if (!editing) {
+    return (
+      <span title="Double-click to rename" onDoubleClick={() => setEditing(true)}>
+        {name}
+      </span>
+    );
+  }
+  const done = (input: HTMLInputElement, keep: boolean) => {
+    const title = input.value.trim();
+    setEditing(false);
+    if (keep && title !== "" && title !== name) onRename(title);
+  };
+  return (
+    <input
+      className="arms-rename"
+      aria-label={label}
+      defaultValue={name}
+      autoFocus
+      onFocus={(event) => event.currentTarget.select()}
+      onClick={(event) => event.stopPropagation()}
+      onKeyDown={(event) => {
+        event.stopPropagation(); // the notebook's single-key commands must not fire while typing
+        if (event.key === "Enter") done(event.currentTarget, true);
+        if (event.key === "Escape") done(event.currentTarget, false);
+      }}
+      onBlur={(event) => done(event.currentTarget, true)}
+    />
+  );
+}
 
 function stateText(state: State, turn: Turn | undefined): string {
   if (state === "working") return "working…";
@@ -59,6 +94,8 @@ export function ArmsBlock({ row, position, open, turns, live, selected, children
   const anyWorking = block.arms.some((entry) => stateOf(entry, turns.get(armKey({ group: block.id, id: entry.id }))) === "working");
   const count = row.cells[arm.id]?.length ?? 0;
   const panel = `arms-${block.id}-panel`;
+  // A block the user made by hand has no agent: no instruction, no state, no verdict, no turn.
+  const manual = block.arms.every((entry) => entry.instruction === "");
   return (
     <section
       className={selected ? "arms is-selected" : "arms"}
@@ -75,7 +112,9 @@ export function ArmsBlock({ row, position, open, turns, live, selected, children
       <div className="arms-mark">✦</div>
       <div className="arms-head">
         <span className="arms-kicker">{plural(block.arms.length, "arm")}</span>
-        <span className="arms-goal">{block.goal}</span>
+        <span className="arms-goal">
+          <Rename name={block.goal} label="Name of the block" onRename={(title) => client.renameArms(block.id, null, title)} />
+        </span>
         <span className="grow" />
         {anyWorking && (
           <button className="btn btn--sm btn--ghost" onClick={() => client.arms("stop", block.id)}>
@@ -116,17 +155,27 @@ export function ArmsBlock({ row, position, open, turns, live, selected, children
                 actions.select(header.id);
               }}
             >
-              <span className={DOT[stateOf(entry, turns.get(key))]} />
+              {!manual && <span className={DOT[stateOf(entry, turns.get(key))]} />}
               <span className="arms-letter">{entry.id.toUpperCase()}</span>
-              {entry.title}
+              <Rename
+                name={entry.title}
+                label={`Name of arm ${entry.id.toUpperCase()}`}
+                onRename={(title) => client.renameArms(block.id, entry.id, title)}
+              />
             </button>
           );
         })}
+        {manual && block.arms.length < MAX_ARMS && (
+          <button className="arms-tab" title="Adds an empty arm" onClick={() => client.addArm(block.id)}>
+            + Arm
+          </button>
+        )}
       </div>
       <div className="arms-panel" id={panel} role="tabpanel" aria-label={`Arm ${armName(arm)}`}>
         <div className="arms-line">
           <span>
-            {stateText(state, turn)} · {plural(count, "cell")}
+            {manual ? "" : `${stateText(state, turn)} · `}
+            {plural(count, "cell")}
           </span>
           <span className="grow" />
           {state === "working" ? (
@@ -143,7 +192,7 @@ export function ArmsBlock({ row, position, open, turns, live, selected, children
             </button>
           )}
         </div>
-        <p className="arms-task">{arm.instruction}</p>
+        {arm.instruction !== "" && <p className="arms-task">{arm.instruction}</p>}
         {arm.leaked.length > 0 && (
           <p className="arms-note arms-note--warn">
             Changed in place in the main notebook: {arm.leaked.join(", ")}. Objects are shared with the arms, so

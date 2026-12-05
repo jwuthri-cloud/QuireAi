@@ -574,4 +574,20 @@ export class NotebookClient {
   arms(action: "stop" | "keep" | "discard", group: string, arm: string | null = null): void {
     this.act({ t: "arms", action, group, arm });
   }
+
+  /** Makes a block of two empty arms below a cell, with no agent. Returns the block's id. */
+  newArms(cell: string | null): string {
+    const group = newCellId().slice(0, 8);
+    this.act({ t: "arms", action: "new", group, cell });
+    return group;
+  }
+
+  addArm(group: string): void {
+    this.act({ t: "arms", action: "add", group });
+  }
+
+  /** Names a block of arms, or one arm of it. */
+  renameArms(group: string, arm: string | null, title: string): void {
+    this.act({ t: "arms", action: "rename", group, arm, title });
+  }
 }
