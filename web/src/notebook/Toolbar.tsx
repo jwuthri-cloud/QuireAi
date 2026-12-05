@@ -18,6 +18,7 @@ import {
   Scissors,
   Search,
   Sparkles,
+  Split,
   Square,
   SquareTerminal,
   Trash2,
@@ -52,6 +53,7 @@ const GROUPS: Tool[][] = [
   [
     { command: "cell.insert-below", icon: Plus, always: true },
     { command: "cell.ask-below", icon: Sparkles, always: true },
+    { command: "cell.arms-below", icon: Split, always: true },
   ],
   [
     { command: "cell.cut", icon: Scissors },

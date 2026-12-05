@@ -182,6 +182,11 @@ export const COMMANDS: readonly Command[] = [
   { id: "cell.insert-above", title: "Insert code cell above", keys: "a", run: (ctx) => insert(ctx, 0, "code", false) },
   { id: "cell.insert-below", title: "Insert code cell below", keys: "b", run: (ctx) => insert(ctx, 1, "code", false) },
   { id: "cell.insert-text", title: "Insert text cell below", run: (ctx) => insert(ctx, 1, "markdown", true) },
+  {
+    id: "cell.arms-below",
+    title: "New arms block below: try several approaches side by side",
+    run: (ctx) => void ctx.client.newArms(selected(ctx)?.cell.id ?? null),
+  },
   { id: "cell.ask-below", title: "Ask Claude in a new cell below", keys: "c", run: (ctx) => insert(ctx, 1, "agent", true) },
   { id: "cell.delete", title: "Delete cell", keys: "d d", run: withSelected((ctx, cell) => ctx.client.deleteCell(cell.id)) },
   { id: "cell.cut", title: "Cut cell", keys: "x", run: withSelected((ctx, cell) => ctx.client.cutCell(cell.id)) },
