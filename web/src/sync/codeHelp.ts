@@ -28,8 +28,9 @@ export class CodeHelp implements KernelHelp {
   constructor(private readonly link: CodeHelpLink) {}
 
   available(): boolean {
+    // Paused in the debugger counts: the kernel's subshell still answers.
     const state = this.link.kernel();
-    return state === "idle" || state === "busy";
+    return state === "idle" || state === "busy" || state === "paused";
   }
 
   async complete(code: string, cursor: number): Promise<CompleteReply | null> {

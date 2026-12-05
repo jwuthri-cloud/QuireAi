@@ -197,6 +197,10 @@ describe("the page's requests", () => {
     }
   });
 
+  it("ask a kernel that runs a cell or is paused in the debugger", () => {
+    for (const state of ["idle", "busy", "paused"] as const) expect(link(state).help.available()).toBe(true);
+  });
+
   it("number each request and drop an answer nobody waits for", async () => {
     const { help, sent } = link("busy");
     const first = help.complete("fr", 2);
