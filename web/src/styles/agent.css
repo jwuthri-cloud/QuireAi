@@ -491,7 +491,7 @@
   flex: 1;
 }
 /* attached files: in the message box, and under a sent message */
-.files {
+.file-chips {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;

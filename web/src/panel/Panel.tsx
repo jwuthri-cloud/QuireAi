@@ -61,7 +61,7 @@ function PanelTurn({ turn, report, inspected }: TurnItemProps) {
       <div className="msg-user">
         <PromptText text={turn.prompt} />
         {turn.attachments.length > 0 && (
-          <div className="files">
+          <div className="file-chips">
             {turn.attachments.map((file, index) => (
               <FileChip key={index} name={file.name} mediaType={file.media_type} size={file.size} />
             ))}

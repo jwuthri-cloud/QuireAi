@@ -115,7 +115,7 @@ export function Composer({ agent, editor, mentions }: ComposerProps) {
         }}
       />
       {files.length > 0 && (
-        <div className="files">
+        <div className="file-chips">
           {files.map((file) => (
             <FileChip
               key={file.id}
