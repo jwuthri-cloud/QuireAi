@@ -150,49 +150,50 @@ export function Composer({ agent, editor, mentions }: ComposerProps) {
             </option>
           ))}
         </select>
-        <select
-          className="model-pick"
-          aria-label={`${agentLabel(agent)} model`}
-          title="The model that answers, from the next question on. The conversation stays."
-          value={choice}
-          disabled={agent.busy || !agent.available}
-          onChange={(event) => client.setModel(event.target.value === "" ? null : event.target.value)}
-        >
-          {models.map((model) => (
-            <option key={model.value} value={model.value}>
-              {model.label}
-            </option>
-          ))}
-        </select>
-        <span className="grow" />
-        <input
-          ref={picker}
-          type="file"
-          multiple
-          hidden
-          onChange={(event) => {
-            void attach([...(event.target.files ?? [])]);
-            event.target.value = ""; // so the same file can be picked again
-          }}
-        />
-        <button
-          className="icon-btn"
-          aria-label="Attach images or text files"
-          title="Attach images or text files. You can also paste or drop them here."
-          disabled={!agent.available}
-          onClick={() => picker.current?.click()}
-        >
-          <Paperclip />
-        </button>
-        {agent.busy ? (
-          <button className="send" aria-label="Stop Claude" onClick={() => client.interruptAgent()}>
-            <Square />
+        <div className="bar-end">
+          <select
+            className="model-pick"
+            aria-label={`${agentLabel(agent)} model`}
+            title="The model that answers, from the next question on. The conversation stays."
+            value={choice}
+            disabled={agent.busy || !agent.available}
+            onChange={(event) => client.setModel(event.target.value === "" ? null : event.target.value)}
+          >
+            {models.map((model) => (
+              <option key={model.value} value={model.value}>
+                {model.label}
+              </option>
+            ))}
+          </select>
+          <input
+            ref={picker}
+            type="file"
+            multiple
+            hidden
+            onChange={(event) => {
+              void attach([...(event.target.files ?? [])]);
+              event.target.value = ""; // so the same file can be picked again
+            }}
+          />
+          <button
+            className="icon-btn"
+            aria-label="Attach images or text files"
+            title="Attach images or text files. You can also paste or drop them here."
+            disabled={!agent.available}
+            onClick={() => picker.current?.click()}
+          >
+            <Paperclip />
           </button>
-        ) : (
-          <button className="send" aria-label="Send" disabled={empty || !agent.available} onClick={send}>
-            <ArrowUp />
-          </button>
-        )}
+          {agent.busy ? (
+            <button className="send" aria-label="Stop Claude" onClick={() => client.interruptAgent()}>
+              <Square />
+            </button>
+          ) : (
+            <button className="send" aria-label="Send" disabled={empty || !agent.available} onClick={send}>
+              <ArrowUp />
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );

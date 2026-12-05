@@ -483,12 +483,28 @@
 }
 .composer .bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   margin-top: 6px;
 }
-.composer .grow {
-  flex: 1;
+/* The modes, the agent's name and the two buttons keep their size at every width of the panel. The
+ * model's name gives way first, down to 64px. With less room than that, the model and the buttons
+ * take a second row. */
+.composer .bar > .seg,
+.composer .bar .icon-btn,
+.send {
+  flex-shrink: 0;
+}
+.composer .bar-end {
+  display: flex;
+  flex: 1 1 132px; /* 64px of model name, the two buttons and their gaps */
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.composer .bar-end .icon-btn {
+  margin-left: auto; /* the buttons sit at the end of the row */
 }
 /* attached files: in the message box, and under a sent message */
 .file-chips {
@@ -550,6 +566,7 @@
   height: 26px;
   max-width: 132px;
   padding: 0 4px;
+  text-overflow: ellipsis;
   border: 0;
   border-radius: var(--r-md);
   background: transparent;
