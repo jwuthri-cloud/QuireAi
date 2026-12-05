@@ -28,9 +28,20 @@ export function rememberSize(key: string, size: number | null): void {
   }
 }
 
+/** The arrow keys that make the part larger and smaller. A part after the strip (a panel on the right,
+ * a drawer at the bottom) grows as the strip moves left or up; a part before it grows the other way. */
+export function resizeKeys(axis: "x" | "y", partBefore: boolean): { grow: string; shrink: string } {
+  const [back, forward] = axis === "x" ? ["ArrowLeft", "ArrowRight"] : ["ArrowUp", "ArrowDown"];
+  return partBefore ? { grow: forward, shrink: back } : { grow: back, shrink: forward };
+}
+
 interface ResizerProps {
   /** "x": a vertical strip that changes a width. "y": a horizontal strip that changes a height. */
   axis: "x" | "y";
+  /** Where the strip lies on the page: a class of the style sheet. */
+  place: string;
+  /** The part is before the strip (a sidebar on the left). Without it, the part is after the strip. */
+  partBefore?: boolean;
   label: string;
   /** The size the part has now, in px: the arrow keys start from it. */
   measure(): number;
@@ -40,7 +51,7 @@ interface ResizerProps {
   onResize(size: number | null): void;
 }
 
-export function Resizer({ axis, label, measure, sizeAt, onResize }: ResizerProps) {
+export function Resizer({ axis, place, partBefore = false, label, measure, sizeAt, onResize }: ResizerProps) {
   const [dragging, setDragging] = useState(false);
 
   const start = (event: PointerEvent<HTMLDivElement>) => {
@@ -54,13 +65,11 @@ export function Resizer({ axis, label, measure, sizeAt, onResize }: ResizerProps
     document.body.classList.remove("is-resizing");
     setDragging(false);
   };
-  // The part is after the strip: Left and Up make it larger, as moving the strip that way does.
-  const grow = axis === "x" ? "ArrowLeft" : "ArrowUp";
-  const shrink = axis === "x" ? "ArrowRight" : "ArrowDown";
+  const { grow, shrink } = resizeKeys(axis, partBefore);
 
   return (
     <div
-      className={`resizer resizer--${axis}${dragging ? " is-dragging" : ""}`}
+      className={`resizer resizer--${axis} ${place}${dragging ? " is-dragging" : ""}`}
       role="separator"
       aria-orientation={axis === "x" ? "vertical" : "horizontal"}
       aria-label={label}

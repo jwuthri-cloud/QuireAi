@@ -68,8 +68,10 @@ function Tab({ path, label, client, active }: TabProps) {
         onClick={() => workspace.open(path)}
       >
         <i className={dotClass(kernel)} aria-hidden="true" />
-        <span className="tab-name">{label.name}</span>
-        {label.folder !== null && <span className="tab-folder">{label.folder}</span>}
+        <span className="tab-text">
+          <span className="tab-name">{label.name}</span>
+          {label.folder !== null && <span className="tab-folder">{label.folder}</span>}
+        </span>
       </button>
       <button className="tab-close" aria-label={`Close ${path}`} title="Close the tab. The kernel keeps running." onClick={close}>
         <X />

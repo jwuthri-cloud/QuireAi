@@ -1,8 +1,9 @@
 /** The sidebar on the left of the notebook. It shows the files of the served folder, or the outline of the notebook. */
 
 import "../styles/shell.css";
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 import { commandById } from "../commands/commands";
+import { Resizer } from "../lib/Resizer";
 import { FilesView } from "./FilesView";
 import { type SidebarView, useWorkspace } from "./workspace";
 
@@ -17,6 +18,22 @@ interface SidebarProps {
   outline: ReactNode | null;
   /** The page is the one on show. */
   active: boolean;
+}
+
+/** The strip on the right edge of the sidebar. `frame` holds the sidebar: a page, or the empty window. */
+export function SidebarResizer({ frame }: { frame: RefObject<HTMLElement | null> }) {
+  const workspace = useWorkspace();
+  return (
+    <Resizer
+      axis="x"
+      place="resizer--sidebar"
+      partBefore
+      label="Resize the sidebar"
+      measure={() => frame.current?.querySelector(".sidebar")?.getBoundingClientRect().width ?? 0}
+      sizeAt={(pointer) => pointer.clientX - (frame.current?.getBoundingClientRect().left ?? 0)}
+      onResize={(size) => workspace.setSidebarWidth(size)}
+    />
+  );
 }
 
 export function Sidebar({ view, outline, active }: SidebarProps) {

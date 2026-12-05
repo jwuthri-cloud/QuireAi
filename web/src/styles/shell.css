@@ -51,15 +51,20 @@
 }
 .tab-main {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 7px;
   min-width: 0;
   height: 100%;
   padding: 0 4px 0 10px;
   font-size: var(--t-md);
 }
-.tab-main .dot {
-  align-self: center;
+/* the name and its folder: one line of text, in the middle of the tab's height */
+.tab-text {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
+  line-height: 1.3;
 }
 .tab-name {
   overflow: hidden;
@@ -128,14 +133,12 @@
 }
 
 /* ---------- the sidebar, on the left of the notebook ---------- */
-/* It lies in the notebook's own grid cell and the notebook moves over by a margin: the rows and the
-   columns of the app stay as they are. */
-.app {
-  --sidebar-w: 248px;
-}
+/* It lies in the grid cells of the notebook and of the drawer under it, down to the bottom of the
+   window. Those two move over by a margin: the rows and the columns of the app stay as they are.
+   --sidebar-w is the width the user dragged it to (shell/workspace.ts), or the one of tokens.css. */
 .sidebar {
   grid-column: 1;
-  grid-row: 3;
+  grid-row: 3 / 5;
   justify-self: start;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
@@ -144,8 +147,14 @@
   background: var(--bg-2);
   border-right: 1px solid var(--line);
 }
-.app:has(> .sidebar) > .sheet {
+.app:has(> .sidebar) > :is(.sheet, .drawer, .resizer--drawer) {
   margin-left: var(--sidebar-w);
+}
+/* the drag strip on the sidebar's right edge */
+.resizer--sidebar {
+  grid-column: 1;
+  grid-row: 3 / 5;
+  margin-left: calc(var(--sidebar-w) - 3px);
 }
 .sidebar-head {
   display: flex;
@@ -310,10 +319,10 @@
 
 /* ---------- narrow windows: no room for the sidebar beside a notebook, as for the Claude panel ---------- */
 @media (max-width: 820px) {
-  .app:not(.app--empty) > .sidebar {
+  .app:not(.app--empty) > :is(.sidebar, .resizer--sidebar) {
     display: none;
   }
-  .app:not(.app--empty):has(> .sidebar) > .sheet {
+  .app:not(.app--empty):has(> .sidebar) > :is(.sheet, .drawer, .resizer--drawer) {
     margin-left: 0;
   }
 }

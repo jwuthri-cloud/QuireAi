@@ -1,4 +1,4 @@
-import { parseSize } from "./Resizer";
+import { parseSize, resizeKeys } from "./Resizer";
 import { describe, expect, it } from "vitest";
 import { commandKey, globalKey } from "../notebook/keyboard";
 import { MIME_ORDER, WIDGET_VIEW, asText, pickMime, planHtml } from "../outputs/mime";
@@ -195,5 +195,11 @@ describe("sizes kept in the browser", () => {
       null,
       null,
     ]);
+  });
+
+  it("grow a part with the arrow that moves its strip away from it", () => {
+    expect(resizeKeys("x", false)).toEqual({ grow: "ArrowLeft", shrink: "ArrowRight" }); // the panel on the right
+    expect(resizeKeys("y", false)).toEqual({ grow: "ArrowUp", shrink: "ArrowDown" }); // the drawer at the bottom
+    expect(resizeKeys("x", true)).toEqual({ grow: "ArrowRight", shrink: "ArrowLeft" }); // the sidebar on the left
   });
 });

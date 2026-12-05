@@ -6,22 +6,24 @@
 
 import "../styles/shell.css";
 import { X } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { ThemeMenu } from "../lib/ThemeMenu";
 import { NotebookPage } from "../notebook/NotebookPage";
-import { Sidebar } from "./Sidebar";
+import { Sidebar, SidebarResizer } from "./Sidebar";
 import { WindowBar } from "./WindowBar";
 import { type Workspace, WorkspaceContext, useWorkspace, useWorkspaceView } from "./workspace";
 
 /** No notebook is open: the files, to open one or make one. */
 function EmptyWindow() {
+  const frame = useRef<HTMLDivElement>(null);
   return (
-    <div className="app no-panel app--empty">
+    <div ref={frame} className="app no-panel app--empty">
       <WindowBar>
         <span className="spacer" />
         <ThemeMenu />
       </WindowBar>
       <Sidebar view="files" outline={null} active />
+      <SidebarResizer frame={frame} />
       <main className="sheet">
         <div className="empty-window">
           <span className="wordmark">Quire</span>

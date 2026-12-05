@@ -32,7 +32,7 @@ import { Outline } from "../outline/Outline";
 import { cellsOnPage } from "../outline/sections";
 import { useSelectionOnPage } from "../outline/useSelectionOnPage";
 import { Panel } from "../panel/Panel";
-import { Sidebar } from "../shell/Sidebar";
+import { Sidebar, SidebarResizer } from "../shell/Sidebar";
 import { WindowBar } from "../shell/WindowBar";
 import { useWorkspace, useWorkspaceView } from "../shell/workspace";
 import type { NotebookClient } from "../sync/client";
@@ -318,11 +318,14 @@ export function NotebookPage({ path, client, active }: NotebookPageProps) {
                 onClose={() => dispatch({ type: "find", open: false })}
               />
               {sidebar !== null && (
-                <Sidebar
-                  view={sidebar}
-                  outline={<Outline cells={view.state.cells} selected={ui.selected} />}
-                  active={active}
-                />
+                <>
+                  <Sidebar
+                    view={sidebar}
+                    outline={<Outline cells={view.state.cells} selected={ui.selected} />}
+                    active={active}
+                  />
+                  <SidebarResizer frame={page} />
+                </>
               )}
               <main className="sheet">
                 <Banners runtime={view.state.runtime} />
@@ -333,6 +336,7 @@ export function NotebookPage({ path, client, active }: NotebookPageProps) {
                   <Drawer path={path} state={view.state} tab={ui.drawer} />
                   <Resizer
                     axis="y"
+                    place="resizer--drawer"
                     label="Resize the terminal and the variables"
                     measure={() => page.current?.querySelector(".drawer")?.getBoundingClientRect().height ?? 0}
                     sizeAt={(pointer) => window.innerHeight - pointer.clientY}
@@ -343,6 +347,7 @@ export function NotebookPage({ path, client, active }: NotebookPageProps) {
               <Panel state={view.state} ui={ui} composer={composer} mentions={mentions} />
               <Resizer
                 axis="x"
+                place="resizer--panel"
                 label="Resize the Claude panel"
                 measure={() => page.current?.querySelector(".panel")?.getBoundingClientRect().width ?? 0}
                 sizeAt={(pointer) => window.innerWidth - pointer.clientX}

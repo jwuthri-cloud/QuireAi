@@ -5,10 +5,11 @@
   grid-template-columns: minmax(0, 1fr);
 }
 .app.no-panel .panel,
-.app.no-panel .resizer--x {
+.app.no-panel .resizer--panel {
   display: none;
 }
-/* drag strips: on the left edge of the Claude panel and on the top edge of the terminal */
+/* drag strips: on the right edge of the sidebar (shell.css), the left edge of the Claude panel and the
+   top edge of the drawer */
 .resizer {
   z-index: 2;
   touch-action: none;
@@ -22,20 +23,24 @@
   outline: none;
 }
 .resizer--x {
-  grid-column: 2;
-  grid-row: 2 / -1;
   justify-self: start;
   width: 5px;
-  margin-left: -2px;
   cursor: col-resize;
 }
 .resizer--y {
-  grid-column: 1;
-  grid-row: 4;
   align-self: start;
   height: 5px;
-  margin-top: -2px;
   cursor: row-resize;
+}
+.resizer--panel {
+  grid-column: 2;
+  grid-row: 2 / -1;
+  margin-left: -2px;
+}
+.resizer--drawer {
+  grid-column: 1;
+  grid-row: 4;
+  margin-top: -2px;
 }
 body.is-resizing {
   user-select: none;
@@ -826,7 +831,7 @@ button.ctx-row:hover {
     grid-template-columns: minmax(0, 1fr);
   }
   .panel,
-  .resizer--x {
+  .resizer--panel {
     display: none;
   }
 }

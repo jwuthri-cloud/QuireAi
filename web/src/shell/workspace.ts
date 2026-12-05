@@ -8,6 +8,7 @@
 
 import { createContext, useContext, useSyncExternalStore } from "react";
 import { GitStore } from "../git/store";
+import { rememberSize, storedSize } from "../lib/Resizer";
 import type { FolderListing } from "../protocol/types";
 import { NotebookClient } from "../sync/client";
 import { FilesStore } from "./files";
@@ -26,6 +27,18 @@ export interface WorkspaceView {
 }
 
 const SIDEBAR_KEY = "quire.sidebar";
+const SIDEBAR_WIDTH_KEY = "quire.sidebar.width";
+
+/**
+ * The sidebar has one width for the whole window, so it is set on the document and not through the view:
+ * a drag then lays every open page out again without rendering each of them. The limits are in the
+ * style, so they also hold when the window gets smaller. Null: the width of the style sheet.
+ */
+function applySidebarWidth(width: number | null): void {
+  const style = document.documentElement.style;
+  if (width === null) style.removeProperty("--sidebar-w");
+  else style.setProperty("--sidebar-w", `clamp(180px, ${width}px, 40vw)`);
+}
 
 function socketUrl(path: string): string {
   const scheme = location.protocol === "https:" ? "wss" : "ws";
@@ -70,6 +83,7 @@ export class Workspace {
     notice: string | null,
   ) {
     this.view = { tabs, sidebar: storedSidebar(), notice };
+    applySidebarWidth(storedSize(SIDEBAR_WIDTH_KEY));
   }
 
   /**
@@ -147,6 +161,12 @@ export class Workspace {
   setSidebar(sidebar: SidebarView | null): void {
     write(SIDEBAR_KEY, sidebar ?? "hidden");
     this.publish({ sidebar });
+  }
+
+  /** The width the user dragged the sidebar to, in px; null gives it the width of the style sheet again. */
+  setSidebarWidth(width: number | null): void {
+    rememberSize(SIDEBAR_WIDTH_KEY, width);
+    applySidebarWidth(width);
   }
 
   dismissNotice(): void {

@@ -389,8 +389,9 @@ variables and operators each get their own colour. The choice is kept in the bro
 
 ### Layout and the command palette
 
-Drag the edge of the Claude panel, or of the drawer (terminal and variables), to resize it; the arrow keys
-work on the edge too, and a double click gives it its own size back. The sizes are kept in the browser.
+Drag the edge of the sidebar, of the Claude panel, or of the drawer (terminal, variables and debugger), to
+resize it; the arrow keys work on the edge too, and a double click gives it its own size back. The sizes
+are kept in the browser.
 The button at the right of the top bar shows or hides the panel.
 
 `Cmd+Shift+P` opens the command palette: every command, with its key, to search by name.
