@@ -24,7 +24,7 @@ from .auth import Access
 from .doc import strip
 from .hub import Room
 
-WEB_DIST = Path(__file__).resolve().parents[3] / "web" / "dist"  # the built web app, in a source checkout
+WEB_DIST = Path(__file__).resolve().parent / "static"  # the built web app (`npm run build` in web/)
 DEV_ORIGINS = ("http://127.0.0.1:5173", "http://localhost:5173")  # the Vite dev server
 
 
@@ -50,7 +50,7 @@ def main() -> None:
     if not root.is_dir():
         parser.error(f"not a folder: {root}")
     if not args.dev and not WEB_DIST.is_dir():
-        parser.error(f"the web app is not built: run `npm run build` in {WEB_DIST.parent}, or use --dev")
+        parser.error("the web app is not built: run `npm run build` in web/, or use --dev")
 
     claude = find_cli("claude")
     bridge = ToolBridge()  # the notebook tools over MCP, for Codex and opencode

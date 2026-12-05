@@ -6,7 +6,8 @@ __pycache__/
 .ruff_cache/
 # web
 node_modules/
-web/dist/
+server/src/quire/static/
+server/dist/
 # local
 .DS_Store
 .quire/

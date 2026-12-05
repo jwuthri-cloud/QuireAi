@@ -20,6 +20,8 @@ const widgetPackagesWithoutMapNames: Plugin = {
 
 export default defineConfig({
   plugins: [react(), widgetPackagesWithoutMapNames],
+  // The built app ships inside the Python package, so `pip install quireai` needs no Node.
+  build: { outDir: "../server/src/quire/static", emptyOutDir: true },
   // The theme test reads the style sheets as text; by default vitest hands tests an empty string for CSS.
   test: { css: true },
   server: {
