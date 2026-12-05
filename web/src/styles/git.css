@@ -340,8 +340,28 @@
 .git-commit textarea::placeholder {
   color: var(--ink-3);
 }
+/* the commit button, and beside it the one that has an agent write the message */
+.git-commit-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
 .git-commit .btn {
+  flex: 1;
   justify-content: center;
+}
+.git-tab .git-write {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  color: var(--accent-ink);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+.git-tab .git-write:disabled {
+  color: var(--ink-3);
+}
+.git-tab .git-write[aria-busy="true"] {
+  opacity: 1;
 }
 .git-commit .btn:disabled {
   opacity: 0.45;

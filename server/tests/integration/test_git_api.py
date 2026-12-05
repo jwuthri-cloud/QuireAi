@@ -7,11 +7,18 @@ import subprocess
 from urllib.parse import quote
 
 import pytest
+import uvicorn
 
+from quire.agent.backends.base import Ended, Text
+from quire.agent.prompt import PromptStore
+from quire.app import create_app
+from quire.auth import Access
 from quire.doc import ipynb
 from quire.doc.model import Cell, Notebook
 
-from .test_app import fetch, login, served  # noqa: F401  (served is a fixture)
+from ..unit.test_commit_message import FakeBackend
+from .fakes import QuietAgent
+from .test_app import fetch, free_port, login, served  # noqa: F401  (served is a fixture)
 
 pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="git is not installed")
 
@@ -139,3 +146,66 @@ async def test_stage_and_commit(served, tmp_path_factory, monkeypatch):  # noqa:
 
     status, text = await post(base, "/api/git/commit", cookie, {"message": "second"})
     assert status == 200 and json.loads(text)["commit"] is None  # nothing is staged: git made no commit
+
+
+async def test_an_agent_writes_the_commit_message(tmp_path):
+    root = tmp_path / "served"
+    root.mkdir()
+    (root / "a.txt").write_text("one\n")
+    run_git(root, "init", "-q", "-b", "work", ".")
+    answer = [Text("```\nAdd the first file\n```"), Ended(session_id="s1")]
+    agent = FakeBackend(answer, label="Codex")
+    port = free_port()
+    access = Access(port)
+    prompts = PromptStore(tmp_path / "system_prompt.md")
+    app = create_app(
+        root, access, lambda room: QuietAgent(), None, prompts, [FakeBackend([], available=False), agent]
+    )
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    task = asyncio.create_task(server.serve())
+    while not server.started:
+        await asyncio.sleep(0.02)
+    try:
+        base = f"127.0.0.1:{port}"
+        status, headers, _ = await asyncio.to_thread(fetch, f"http://{base}/api/login?token={access.token}")
+        cookie = headers["set-cookie"].split(";")[0]
+
+        listed = json.loads((await get(base, "/api/git/changes", cookie))[1])
+        assert listed["writer"] == "Codex"  # the first agent that is connected
+        assert (await post(base, "/api/git/message", "", {}))[0] == 401
+        assert (await post(base, "/api/git/message", cookie, {}, Origin="https://evil.example"))[0] == 403
+        assert (await post(base, "/api/git/message", cookie, {"path": "../x"}))[0] == 400
+        assert (await post(base, "/api/git/message", cookie, {"message": "x"}))[0] == 400
+        status, text = await post(base, "/api/git/message", cookie, {})
+        assert (status, text) == (400, "nothing is staged: there is nothing to write about")
+        assert agent.asked == []
+
+        staged = json.loads(
+            (await post(base, "/api/git/stage", cookie, {"paths": ["a.txt"], "staged": True}))[1]
+        )
+        assert staged["writer"] == "Codex"
+        status, text = await post(base, "/api/git/message", cookie, {"path": "a.txt"})
+        assert (status, json.loads(text)) == (
+            200,
+            {"repo": True, "message": "Add the first file", "agent": "Codex"},
+        )
+        spec, told = agent.asked[0]
+        assert spec.specs == [] and spec.cwd == root.resolve()
+        assert "added: a.txt" in told and "+one" in told
+
+        agent.events = [Ended(session_id=None, error="not logged in.")]
+        status, text = await post(base, "/api/git/message", cookie, {})
+        assert (status, text) == (502, "not logged in. Fix: sign in.")
+    finally:
+        server.should_exit = True
+        await task
+
+
+async def test_no_agent_is_connected(served):  # noqa: F811
+    base, access, root = served
+    cookie = await login(base, access)
+    run_git(root, "init", "-q", "-b", "work", ".")
+    run_git(root, "add", "a.ipynb")
+    assert json.loads((await get(base, "/api/git/changes", cookie))[1])["writer"] is None
+    status, text = await post(base, "/api/git/message", cookie, {})
+    assert status == 502 and text.startswith("No agent is connected.")

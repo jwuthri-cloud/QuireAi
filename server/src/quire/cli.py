@@ -13,6 +13,7 @@ from urllib.parse import quote
 import uvicorn
 
 from .agent.backends.base import Backend, find_cli
+from .agent.backends.claude import ClaudeBackend
 from .agent.backends.codex import CodexBackend
 from .agent.backends.opencode import OpencodeBackend
 from .agent.bridge import ToolBridge
@@ -70,7 +71,8 @@ def main() -> None:
         )
 
     access = Access(args.port, DEV_ORIGINS if args.dev else ())
-    app = create_app(root, access, make_agent, None if args.dev else WEB_DIST, prompts)
+    backends: list[Backend] = [ClaudeBackend(claude), *others]
+    app = create_app(root, access, make_agent, None if args.dev else WEB_DIST, prompts, backends)
     front = DEV_ORIGINS[0] if args.dev else f"http://127.0.0.1:{args.port}"
     link = f"{front}/api/login?token={access.token}"
     if notebook is not None:

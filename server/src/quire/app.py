@@ -3,7 +3,7 @@
 import asyncio
 import contextlib
 import logging
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Sequence
 from pathlib import Path
 from urllib.parse import quote
 
@@ -17,6 +17,8 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
 from . import protocol as p
+from .agent.backends.base import Backend
+from .agent.commit_message import CommitWriter
 from .agent.prompt import SYSTEM_PROMPT, PromptStore
 from .auth import Access
 from .doc import ipynb
@@ -57,6 +59,7 @@ def create_app(
     make_agent: Callable[[Room], Agent],
     web_dist: Path | None,
     prompts: PromptStore,
+    backends: Sequence[Backend] = (),  # the agent CLIs, for what is not a chat: a commit message
 ) -> Starlette:
     hub = Hub(root, make_agent)
     terminals = Terminals()
@@ -236,7 +239,7 @@ def create_app(
         Route("/api/files", files),
         Route("/api/notebooks", create_notebook, methods=["POST"]),
         Route("/api/prompt", system_prompt, methods=["GET", "PUT"]),
-        *git_routes(hub.root, refused),
+        *git_routes(hub.root, refused, CommitWriter(backends)),
         *file_routes(hub.root, refused),
         WebSocketRoute("/ws", socket),
         WebSocketRoute("/terminal", terminal),

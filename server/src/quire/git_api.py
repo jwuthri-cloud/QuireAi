@@ -3,6 +3,7 @@
 Outside a repository (or without git) each route answers {"repo": false}, and the page shows no Git
 parts. A path outside the served folder, a bad ref or a bad body is a 400; a git failure is a 500 with
 git's reason. A commit that git refuses (a hook said no, nothing is staged) is an answer, not a failure.
+An agent that could not write a commit message is a 502 with its reason.
 """
 
 import asyncio
@@ -16,6 +17,7 @@ from starlette.responses import JSONResponse, PlainTextResponse, Response
 from starlette.routing import Route
 
 from . import git
+from .agent.commit_message import CommitWriter, WriterError
 from .doc import ipynb
 from .doc.model import Cell
 from .files import PathError
@@ -51,14 +53,41 @@ class CommitRequest(BaseModel):
     message: str = Field(max_length=100_000)
 
 
+class MessageRequest(BaseModel):
+    """POST /api/git/message. `path` says which repository, as in StageRequest."""
+
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    path: str = ""
+
+
+class Written(BaseModel):
+    """POST /api/git/message: a commit message for what is staged, and the agent that wrote it."""
+
+    repo: bool = True
+    message: str
+    agent: str
+
+
 def _json(model: BaseModel) -> Response:
     return Response(model.model_dump_json(), media_type="application/json")
 
 
-def git_routes(root: Path, refused: Callable[[Request], Response | None]) -> list[Route]:
-    """The routes, for the served folder `root`. `refused` is the app's login and origin check."""
+def git_routes(
+    root: Path, refused: Callable[[Request], Response | None], writer: CommitWriter
+) -> list[Route]:
+    """The routes, for the served folder `root`. `refused` is the app's login and origin check; `writer`
+    asks a connected agent for a commit message."""
 
-    async def run(answer: Callable[[], Response]) -> Response:
+    def changes_of(path: str) -> Response:
+        """The repository that holds `path`, with the agent that can write its next commit message."""
+        found = git.changes(root, path)
+        if found is None:
+            return JSONResponse(NOT_A_REPOSITORY)
+        agent = writer.agent
+        return _json(found.model_copy(update={"writer": None if agent is None else agent.label}))
+
+    async def run[T](answer: Callable[[], T]) -> T | Response:
         """Runs `answer` (which calls git) off the event loop, and turns its errors into answers."""
         try:
             return await asyncio.to_thread(answer)
@@ -127,11 +156,7 @@ def git_routes(root: Path, refused: Callable[[Request], Response | None]) -> lis
         if (denied := refused(request)) is not None:
             return denied
 
-        def answer() -> Response:
-            found = git.changes(root, request.query_params.get("path", ""))
-            return JSONResponse(NOT_A_REPOSITORY) if found is None else _json(found)
-
-        return await run(answer)
+        return await run(lambda: changes_of(request.query_params.get("path", "")))
 
     async def stage(request: Request) -> Response:
         """POST {"path", "paths", "staged"}: put the files into the next commit, or take them out of
@@ -145,8 +170,7 @@ def git_routes(root: Path, refused: Callable[[Request], Response | None]) -> lis
             if git.place(root, asked.path) is None:
                 return JSONResponse(NOT_A_REPOSITORY)
             git.stage(root, asked.path, asked.paths, asked.staged)
-            found = git.changes(root, asked.path)
-            return JSONResponse(NOT_A_REPOSITORY) if found is None else _json(found)
+            return changes_of(asked.path)
 
         return await run(answer)
 
@@ -166,6 +190,35 @@ def git_routes(root: Path, refused: Callable[[Request], Response | None]) -> lis
 
         return await run(answer)
 
+    async def message(request: Request) -> Response:
+        """POST {"path"}: have a connected agent write a commit message for what is staged. The agent
+        gets the staged changes as text and no tool. The page sends it only on the user's click."""
+        if (denied := refused(request)) is not None:
+            return denied
+        body = await request.body()
+
+        def read() -> Response | tuple[Path, list[git.StagedChange], list[str]]:
+            asked = MessageRequest.model_validate_json(body)
+            where = git.place(root, asked.path)
+            if where is None:
+                return JSONResponse(NOT_A_REPOSITORY)
+            staged = git.staged(root, asked.path)
+            if not staged:
+                return PlainTextResponse(
+                    "nothing is staged: there is nothing to write about", status_code=400
+                )
+            return where.toplevel, staged, git.subjects(root, asked.path)
+
+        found = await run(read)
+        if isinstance(found, Response):
+            return found
+        top, staged, subjects = found
+        try:
+            text, agent = await writer.write(top, staged, subjects)
+        except WriterError as error:
+            return PlainTextResponse(str(error), status_code=502)
+        return _json(Written(message=text, agent=agent))
+
     return [
         Route("/api/git/status", status),
         Route("/api/git/notebook", notebook),
@@ -173,4 +226,5 @@ def git_routes(root: Path, refused: Callable[[Request], Response | None]) -> lis
         Route("/api/git/changes", changes),
         Route("/api/git/stage", stage, methods=["POST"]),
         Route("/api/git/commit", commit, methods=["POST"]),
+        Route("/api/git/message", message, methods=["POST"]),
     ]

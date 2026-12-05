@@ -1,5 +1,6 @@
 """Git, for the served folder: which files changed, the committed text of a notebook, the clean filter
-that keeps outputs out of commits, and the two things the user does from the Git tab: stage and commit.
+that keeps outputs out of commits, and the things the user does from the Git tab: stage, commit, and
+have an agent write the commit message (`staged` reads what that message is about).
 
 The served folder may be a repository from someone else, and a repository's own config can make git run
 programs: a fsmonitor hook, hooks, filter drivers, external diff and textconv drivers, a pager, the
@@ -73,10 +74,18 @@ STATUS = (
     "--ignore-submodules=all",
 )
 
+# What `staged` reads for the agent that writes a commit message: the content of the first files, and
+# of no blob larger than this.
+STAGED_FILES = 40
+STAGED_BYTES = 400_000
+SUBMODULE = "160000"  # the mode of a submodule: its "blob" is a commit of another repository
+
 # `git var GIT_AUTHOR_IDENT`: "Name <email> 1700000000 +0100".
 IDENT = re.compile(r"(?P<who>.+ <.*>) \d+ [+-]\d{4}")
 
 Change = Literal["modified", "added", "deleted", "renamed", "untracked", "conflicted"]
+# How the index differs from HEAD, by the letter `status` gives it. Any other letter: modified.
+STAGED_AS: dict[str, Change] = {"A": "added", "C": "added", "D": "deleted", "R": "renamed"}
 
 
 class GitError(Exception):
@@ -115,6 +124,9 @@ class Changes(BaseModel):
     author: str | None  # "Name <email>", as git would sign a commit made now; None when it has neither
     files: list[FileStatus]  # every changed or untracked file of the repository that the page can name
     staged_outside: int  # staged files outside the served folder: a commit takes them too
+    writer: str | None = (
+        None  # the agent that can write the commit message ("Claude"); None: none is connected
+    )
 
 
 class Committed(BaseModel):
@@ -167,6 +179,18 @@ class Place:
         if path == "" or not path.startswith(self.lead) or path == self.lead:
             raise PathError(f"not a file of the repository {self.toplevel}: {path!r}")
         return self.cut + path[len(self.lead) :]
+
+
+@dataclass(frozen=True)
+class StagedChange:
+    """A file of the next commit: what it is in HEAD, and what it is in the index."""
+
+    path: str  # as git names it, from the repository's top
+    status: Change
+    old_path: str | None  # where a renamed file was
+    old: bytes | None  # its content in HEAD; None when it is not there, or was not read
+    new: bytes | None  # its content in the index; None when it is deleted, or was not read
+    unread: str | None  # why its content was not read
 
 
 @dataclass(frozen=True)
@@ -573,3 +597,73 @@ def set_filter(root: Path, on: bool) -> FilterState:
             lines = attributes.read_text("utf-8").splitlines(keepends=True)
             _write_atomic(attributes, "".join(line for line in lines if line.strip() != ATTRIBUTES_LINE))
     return filter_state(root)
+
+
+def _blob(top: Path, blob: str) -> tuple[bytes | None, str | None]:
+    """(content, why it was not read) of a blob. An all-zero name is no blob: the file is not there."""
+    if set(blob) == {"0"}:
+        return None, None
+    size = int(_run(top, ["cat-file", "-s", blob]).stdout.decode().strip())
+    if size > STAGED_BYTES:
+        return None, f"{size:,} bytes: too large to read"
+    return _run(top, ["cat-file", "blob", blob]).stdout, None
+
+
+def staged(root: Path, relative: str = "") -> list[StagedChange]:
+    """The files the next commit takes in the repository that holds `relative`, each with its content
+    in HEAD and in the index. `cat-file` reads them: it runs no filter and no diff driver.
+
+    Not read: a file outside the served folder (the page may not see it, so neither may what is written
+    from it), a submodule, a large file, and the files after the first STAGED_FILES.
+    """
+    where = _within(root, relative)
+    top = where.toplevel
+    fields = _run(top, [*STATUS], config=_filter_overrides(top)).stdout.decode("utf-8", "replace").split("\0")
+    found: list[StagedChange] = []
+    index = 0
+    while index < len(fields):
+        line = fields[index]
+        index += 1
+        old_path: str | None = None
+        if line.startswith("1 "):
+            parts = line.split(" ", 8)
+            path = parts[8]
+        elif line.startswith("2 "):
+            parts = line.split(" ", 9)
+            path = parts[9]
+            old_path = fields[index]  # with -z the old path is the next field
+            index += 1
+        else:
+            continue
+        change = parts[1][0]  # the index against HEAD; "." is unchanged
+        if change == ".":
+            continue
+        status = STAGED_AS.get(change, "modified")
+        old = new = None
+        unread: str | None = None
+        if where.page(path) is None:
+            unread = "outside the folder Quire serves"
+        elif SUBMODULE in (parts[3], parts[4]):
+            unread = "a submodule"
+        elif sum(1 for each in found if each.unread is None) >= STAGED_FILES:
+            unread = "the commit has many files"
+        else:
+            old, unread = _blob(top, parts[6])
+            if unread is None:
+                new, unread = _blob(top, parts[7])
+            if unread is not None:
+                old = new = None
+        found.append(StagedChange(path, status, old_path, old, new, unread))
+    return found
+
+
+def subjects(root: Path, relative: str = "", count: int = 8) -> list[str]:
+    """The first lines of the last commits of the repository that holds `relative`, newest first:
+    the style a new message should follow. None before the first commit."""
+    where = _within(root, relative)
+    # Each subject comes after a NUL, on a line of its own: the "commit <hash>" lines are not subjects.
+    done = _run(where.toplevel, ["rev-list", f"--max-count={count}", "--format=%x00%s", "HEAD"], check=False)
+    if done.returncode != 0:
+        return []
+    lines = done.stdout.decode("utf-8", "replace").splitlines()
+    return [line[1:] for line in lines if line.startswith("\0") and len(line) > 1]
