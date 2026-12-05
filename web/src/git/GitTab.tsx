@@ -7,7 +7,7 @@
 import "../styles/git.css";
 import { GitBranch, Minus, Plus, RefreshCw, Sparkles } from "lucide-react";
 import { type FormEvent, useEffect, useState } from "react";
-import { isNotebookPath } from "../shell/fileKinds";
+import { canShowChanges } from "./fileChanges";
 import { useWorkspace, useWorkspaceView } from "../shell/workspace";
 import { useGitView } from "./GitParts";
 import { canOpen, canStage, commitLabel, headOf, listsOf, nameOf, pathsOf, pathsOfAll, writeTitle } from "./changes";
@@ -26,9 +26,10 @@ interface RowProps {
 function Row({ file, folder, staged, busy, onMove }: RowProps) {
   const workspace = useWorkspace();
   const { name, where } = nameOf(file.path, folder);
-  const open = () => {
-    workspace.open(file.path);
-    if (isNotebookPath(file.path)) workspace.git.showDiff(file.path);
+  // A click shows what changed since the last commit, over the file's tab when there is a file to open.
+  const show = () => {
+    if (canOpen(file)) workspace.open(file.path);
+    workspace.git.showDiff(file.path);
   };
   const stuck = !staged && !canStage(file);
   const action = staged ? "Unstage" : "Stage";
@@ -36,9 +37,9 @@ function Row({ file, folder, staged, busy, onMove }: RowProps) {
     <li className="git-row">
       <button
         className="git-file"
-        disabled={!canOpen(file)}
-        title={`${file.path}: ${CHANGE_TEXT[file.status]}`}
-        onClick={open}
+        disabled={!canShowChanges(file)}
+        title={`${file.path}: ${CHANGE_TEXT[file.status]}. Show the changes.`}
+        onClick={show}
       >
         <span className="files-name">{name}</span>
         {where !== "" && <span className="git-where">{where}</span>}

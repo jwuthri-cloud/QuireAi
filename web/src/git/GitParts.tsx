@@ -53,7 +53,7 @@ export function GitBar() {
   );
 }
 
-/** The change of a notebook, as a letter beside it; a click shows its changes against HEAD. */
+/** The change of a notebook or a file, as a letter beside it; a click shows its changes against HEAD. */
 export function GitMark({ path, change }: { path: string; change: Change }) {
   const workspace = useWorkspace();
   const text = `${CHANGE_TEXT[change]}: show the changes`;
@@ -69,15 +69,6 @@ export function GitMark({ path, change }: { path: string; change: Change }) {
     >
       {CHANGE_LETTER[change]}
     </button>
-  );
-}
-
-/** The change of a file that is not a notebook, as a letter beside it. Quire shows the changes of notebooks only. */
-export function GitFileMark({ path, change }: { path: string; change: Change }) {
-  return (
-    <i className={`git-mark git-mark--${change}`} title={CHANGE_TEXT[change]} aria-label={`${path}: ${CHANGE_TEXT[change]}`} role="img">
-      {CHANGE_LETTER[change]}
-    </i>
   );
 }
 

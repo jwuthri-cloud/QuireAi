@@ -21,6 +21,7 @@ from .agent.commit_message import CommitWriter, WriterError
 from .doc import ipynb
 from .doc.model import Cell
 from .files import PathError
+from .git_diff import file_diff
 
 NOT_A_REPOSITORY = {"repo": False}
 
@@ -129,6 +130,25 @@ def git_routes(
 
         return await run(answer)
 
+    async def diff(request: Request) -> Response:
+        """GET ?path=<file>&ref=<commit, HEAD by default>&old=<its path in that commit, after a rename>:
+        the lines of the file on disk that differ from that commit."""
+
+        if (denied := refused(request)) is not None:
+            return denied
+
+        def answer() -> Response:
+            path = request.query_params.get("path", "")
+            ref = git.check_ref(request.query_params.get("ref", "HEAD"))
+            if git.place(root, path) is None:
+                return JSONResponse(NOT_A_REPOSITORY)
+            found = file_diff(root, path, ref, request.query_params.get("old"))
+            if found is None:
+                return PlainTextResponse(f"{path} is neither on disk nor in {ref}", status_code=404)
+            return _json(found)
+
+        return await run(answer)
+
     async def output_filter(request: Request) -> Response:
         """GET: whether outputs are kept out of Git, and what turning it on writes. PUT {"on": bool}: turn
         it on or off. The page sends the PUT only on the user's click."""
@@ -222,6 +242,7 @@ def git_routes(
     return [
         Route("/api/git/status", status),
         Route("/api/git/notebook", notebook),
+        Route("/api/git/diff", diff),
         Route("/api/git/filter", output_filter, methods=["GET", "PUT"]),
         Route("/api/git/changes", changes),
         Route("/api/git/stage", stage, methods=["POST"]),
