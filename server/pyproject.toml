@@ -1,8 +1,25 @@
 [project]
-name = "quire"
+name = "quireai"
 version = "0.1.0"
 description = "A notebook where Claude is a cell."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "jwuthri-cloud" }]
 requires-python = ">=3.13"
+keywords = ["notebook", "jupyter", "claude", "ai", "agent", "ipynb"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Web Environment",
+    "Framework :: Jupyter",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering",
+]
 dependencies = [
     "claude-agent-sdk==0.2.189",
     "h11>=0.16.0",
@@ -15,12 +32,20 @@ dependencies = [
     "uvicorn[standard]>=0.54.0",
 ]
 
+[project.urls]
+Homepage = "https://github.com/jwuthri-cloud/QuireAi"
+Repository = "https://github.com/jwuthri-cloud/QuireAi"
+Issues = "https://github.com/jwuthri-cloud/QuireAi/issues"
+
 [project.scripts]
 quire = "quire.cli:main"
 
 [build-system]
 requires = ["uv_build>=0.13,<0.14"]
 build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "quire"  # the PyPI name is quireai; the import and the command stay `quire`
 
 [tool.uv]
 exclude-newer = "7 days"

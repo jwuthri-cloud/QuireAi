@@ -4,7 +4,7 @@
 Claude built in: ask Claude in a cell or in the side panel, and it reads your cells, outputs and live
 kernel variables, then answers, edits or runs code with your permission.
 
-![A Quire notebook: Claude plotted the data in a cell it added and ran, then explained the plot under a question](docs/img/analysis.png)
+![A Quire notebook: Claude plotted the data in a cell it added and ran, then explained the plot under a question](https://raw.githubusercontent.com/jwuthri-cloud/QuireAi/main/docs/img/analysis.png)
 
 - **Jupyter-compatible.** Real Jupyter kernels, plain `.ipynb` files. Open any notebook you already have.
 - **Claude in the notebook.** Questions for Claude are cells; the side panel shares the same chats.
@@ -15,7 +15,7 @@ kernel variables, then answers, edits or runs code with your permission.
 - **Several notebooks in one window.** A files sidebar and a tab per notebook, each with its own kernel.
 - **Local only.** Serves on `127.0.0.1` behind a one-time login link.
 
-The [example notebooks](examples/README.md) show every feature below, with their outputs saved.
+The [example notebooks](https://github.com/jwuthri-cloud/QuireAi/blob/main/examples/README.md) show every feature below, with their outputs saved.
 
 ## Contents
 
@@ -31,11 +31,21 @@ The [example notebooks](examples/README.md) show every feature below, with their
 
 | Tool | Version | Why |
 |---|---|---|
-| [uv](https://docs.astral.sh/uv/) | recent | Python env + deps (Python ≥ 3.13) |
-| Node.js | ≥ 22 | builds the web app |
+| Python | ≥ 3.13 | runs the server and kernels |
+| [uv](https://docs.astral.sh/uv/) | recent | from source only: Python env + deps |
+| Node.js | ≥ 22 | from source only: builds the web app |
 | [Claude Code](https://docs.claude.com/en/docs/claude-code) (`claude`) | signed in | runs Claude (`claude`, then `/login`, or workload identity federation) |
 
 ## Quick start
+
+From PyPI (the package is `quireai`, the command is `quire`):
+
+```bash
+uvx --from quireai quire my-notebook.ipynb     # run without installing
+pip install quireai && quire .                 # or install it
+```
+
+From source:
 
 ```bash
 git clone https://github.com/jwuthri-cloud/QuireAi.git && cd QuireAi
@@ -129,7 +139,7 @@ uv pip install ipykernel pandas matplotlib
 
 Then restart Quire: it picks the Python when it first starts a notebook's kernel, and a kernel restart
 keeps it. Packages you add later to the same `.venv` only need a kernel restart (`0 0`), or none at all
-for a package that was not imported yet. [`examples/`](examples/README.md) has a `pyproject.toml` for its
+for a package that was not imported yet. [`examples/`](https://github.com/jwuthri-cloud/QuireAi/blob/main/examples/README.md) has a `pyproject.toml` for its
 notebooks.
 
 ## Tour
@@ -150,7 +160,7 @@ scroll position and the selection, and a cell running in a hidden tab goes on. T
 after a reload. Closing a tab (or a middle click) closes the view only: the kernel keeps running. A right
 click on a tab has **Shut down the kernel**.
 
-![Notebooks open in tabs, the files sidebar with a dot for each running kernel, and log lines drawn by rich](docs/img/tabs-rich.png)
+![Notebooks open in tabs, the files sidebar with a dot for each running kernel, and log lines drawn by rich](https://raw.githubusercontent.com/jwuthri-cloud/QuireAi/main/docs/img/tabs-rich.png)
 
 ### Cells
 
@@ -167,7 +177,7 @@ in Ask or Auto mode it can add, edit and run cells. Each answer shows what Claud
 a **context** box with exactly what was sent (by section, with token counts), and **Reply…** for a
 follow-up. `o` collapses a long one.
 
-![Claude fixed cell @7 and ran it, added cell @8: its answer lists each tool call and what the run changed in the kernel](docs/img/claude-edit.png)
+![Claude fixed cell @7 and ran it, added cell @8: its answer lists each tool call and what the run changed in the kernel](https://raw.githubusercontent.com/jwuthri-cloud/QuireAi/main/docs/img/claude-edit.png)
 
 Every cell that Claude adds or edits is marked until you **Keep** or **Undo** it, one by one or all the
 turn's edits at once. Undo puts back the cell as it was; if you changed the cell since, Quire reports a
@@ -196,7 +206,7 @@ The mode is in the panel's message box; `Shift+Tab` there switches it.
 Typing `@` or `$` offers the cells and variables. Referenced cells and variables are sent in full, cut
 to the context budget.
 
-![A question that names the variable $orders, and one that names cell @7](docs/img/claude-cell.png)
+![A question that names the variable $orders, and one that names cell @7](https://raw.githubusercontent.com/jwuthri-cloud/QuireAi/main/docs/img/claude-cell.png)
 
 ### Attachments
 
@@ -224,7 +234,7 @@ just "try 3 approaches for the outliers" and Claude picks them. You get one bloc
 Each arm is a separate Claude with its own cells and its own copy of the kernel's variables, so the
 arms do not overwrite each other, and your notebook does not change until you keep one.
 
-![A block of two arms, z-score and IQR, with the z-score arm's work and its cell](docs/img/arms.png)
+![A block of two arms, z-score and IQR, with the z-score arm's work and its cell](https://raw.githubusercontent.com/jwuthri-cloud/QuireAi/main/docs/img/arms.png)
 
 - **A tab** shows the arm's state, what Claude did, its verdict, and its cells with their outputs. You
   can edit and run a cell in a tab: it runs with that arm's variables.
@@ -301,7 +311,7 @@ work too. Their code comes from the kernel, so each one runs in a sandboxed fram
 and reloads when its code changes. Other widget libraries show one line that names what is missing.
 Quire never loads widget code from the web.
 
-![interact with a slider and a dropdown, and a tqdm progress bar](docs/img/widgets.png)
+![interact with a slider and a dropdown, and a tqdm progress bar](https://raw.githubusercontent.com/jwuthri-cloud/QuireAi/main/docs/img/widgets.png)
 
 ### Outline and sections
 
@@ -364,7 +374,7 @@ notebook. The list follows the kernel: it updates after each run.
   [rich](https://github.com/Textualize/rich), as text in the colours of the theme, as wide as the pane;
   they have no filter.
 
-![The outline on the left, and the variables drawer under the notebook showing a DataFrame](docs/img/variables.png)
+![The outline on the left, and the variables drawer under the notebook showing a DataFrame](https://raw.githubusercontent.com/jwuthri-cloud/QuireAi/main/docs/img/variables.png)
 
 ### Terminal
 
@@ -544,3 +554,12 @@ Notes:
 - Lock files (`uv.lock`, `package-lock.json`) are gitignored on purpose: they name the package index of
   the machine that made them.
 - A [gitleaks](https://github.com/gitleaks/gitleaks) pre-commit hook is configured: `pre-commit install`.
+
+### Release to PyPI
+
+1. Bump `version` in `server/pyproject.toml` and commit.
+2. Publish a GitHub release (tag `vX.Y.Z`). The [publish workflow](https://github.com/jwuthri-cloud/QuireAi/blob/main/.github/workflows/publish.yml)
+   builds the web app into the package (`server/src/quire/static/`), builds the sdist and wheel, and uploads
+   them with PyPI trusted publishing (no token).
+
+To build locally: `(cd web && npm run build) && (cd server && uv build)`; the files land in `server/dist/`.
