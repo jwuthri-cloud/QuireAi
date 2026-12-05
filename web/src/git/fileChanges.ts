@@ -4,7 +4,7 @@
  * of it. No DOM.
  */
 
-import type { DiffLine } from "../lib/diff";
+import { type DiffLine, diffLines } from "../lib/diff";
 import { isNotebookPath } from "../shell/fileKinds";
 import { call } from "./api";
 import type { GitView } from "./store";
@@ -42,19 +42,104 @@ export function readFileDiff(path: string, old: string | null, ref = "HEAD"): Pr
   return call(`/api/git/diff?${query}${old === null ? "" : `&old=${encodeURIComponent(old)}`}`, `read the changes of ${path}`);
 }
 
+/** A piece of a changed line. `changed`: the line on the other side of the change does not have it. */
+export interface LinePart {
+  text: string;
+  changed: boolean;
+}
+
+/** Two lines with more pairs of words than this (after their common start and end) are not compared. */
+const MAX_WORD_PAIRS = 250_000;
+/** A run of spaces, a word, or one other character. */
+const WORDS = /\s+|[\p{L}\p{N}_]+|[^\s\p{L}\p{N}_]/gu;
+
+function joined(parts: LinePart[]): LinePart[] {
+  const out: LinePart[] = [];
+  for (const part of parts) {
+    const last = out.at(-1);
+    if (last !== undefined && last.changed === part.changed) last.text += part.text;
+    else out.push({ ...part });
+  }
+  return out;
+}
+
+/**
+ * A removed line and the line that replaces it, each in pieces: the words the other one does not have
+ * are `changed`. Null when that would not help: the lines share less than half of the words of the
+ * shorter one, or are too long to compare.
+ */
+export function wordChanges(before: string, after: string): { before: LinePart[]; after: LinePart[] } | null {
+  const a = before.match(WORDS) ?? [];
+  const b = after.match(WORDS) ?? [];
+  let start = 0;
+  while (start < a.length && start < b.length && a[start] === b[start]) start++;
+  let end = 0;
+  while (end < a.length - start && end < b.length - start && a[a.length - 1 - end] === b[b.length - 1 - end]) end++;
+  const midA = a.slice(start, a.length - end);
+  const midB = b.slice(start, b.length - end);
+  if (midA.length * midB.length > MAX_WORD_PAIRS) return null;
+  // No word holds a newline, so the words of a line can go through the line diff, one word a line.
+  const middle: DiffLine[] =
+    midA.length === 0 ? midB.map((text) => ({ kind: "add", text }))
+    : midB.length === 0 ? midA.map((text) => ({ kind: "del", text }))
+    : diffLines(midA.join("\n"), midB.join("\n"));
+
+  const words = (tokens: readonly string[]) => tokens.filter((token) => token.trim() !== "").length;
+  const shared = words(a.slice(0, start)) + words(a.slice(a.length - end)) + words(middle.filter((part) => part.kind === "same").map((part) => part.text));
+  if (shared === 0 || shared * 2 < Math.min(words(a), words(b))) return null;
+
+  const same = (text: string): LinePart => ({ text, changed: false });
+  const side = (other: DiffLine["kind"]): LinePart[] =>
+    joined([
+      ...a.slice(0, start).map(same),
+      ...middle.filter((part) => part.kind !== other).map((part) => ({ text: part.text, changed: part.kind !== "same" })),
+      ...a.slice(a.length - end).map(same),
+    ]);
+  return { before: side("add"), after: side("del") };
+}
+
+/** The pieces of each line of a hunk that is half of a pair, null for the others. In a run of removed
+ * lines with added lines right after it, the first removed line pairs with the first added one, and so on. */
+function pairedParts(lines: readonly DiffLine[]): (LinePart[] | null)[] {
+  const parts = new Array<LinePart[] | null>(lines.length).fill(null);
+  let index = 0;
+  while (index < lines.length) {
+    if (lines[index]!.kind !== "del") {
+      index++;
+      continue;
+    }
+    let added = index;
+    while (added < lines.length && lines[added]!.kind === "del") added++;
+    let end = added;
+    while (end < lines.length && lines[end]!.kind === "add") end++;
+    for (let pair = 0; pair < Math.min(added - index, end - added); pair++) {
+      const words = wordChanges(lines[index + pair]!.text, lines[added + pair]!.text);
+      if (words === null) continue;
+      parts[index + pair] = words.before;
+      parts[added + pair] = words.after;
+    }
+    index = end;
+  }
+  return parts;
+}
+
 /** A line of a hunk with its number on each side; null on the side that does not have it. */
 export interface NumberedLine extends DiffLine {
   old: number | null;
   now: number | null;
+  /** The line in pieces, when it is a changed line that has its other side beside it. */
+  parts: LinePart[] | null;
 }
 
 export function numbered(hunk: Hunk): NumberedLine[] {
+  const parts = pairedParts(hunk.lines);
   let old = hunk.old_start;
   let now = hunk.new_start;
-  return hunk.lines.map((line) => ({
+  return hunk.lines.map((line, index) => ({
     ...line,
     old: line.kind === "add" ? null : old++,
     now: line.kind === "del" ? null : now++,
+    parts: parts[index]!,
   }));
 }
 

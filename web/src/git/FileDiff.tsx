@@ -1,9 +1,10 @@
 /**
  * A file that is not a notebook, as it is on disk now, against its last commit: the changed lines with
- * a few unchanged ones around them. Read-only. A notebook has its own view, cell by cell (GitDiff).
+ * a few unchanged ones around them. A long line wraps, and a changed line marks the words that differ
+ * from the line it replaces. Read-only. A notebook has its own view, cell by cell (GitDiff).
  */
 
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { plural } from "../lib/format";
 import { type FileDiff as Answer, type NumberedLine, changedFile, noteOf, readFileDiff, shownOf } from "./fileChanges";
 import { useGitView } from "./GitParts";
@@ -32,8 +33,10 @@ function Lines({ lines }: { lines: readonly NumberedLine[] }) {
           <span className="git-sign" aria-hidden="true">
             {SIGN[line.kind]}
           </span>
-          {line.text}
-          {"\n"}
+          <span className="git-text">
+            {line.parts === null ? line.text : line.parts.map((part, at) => (part.changed ? <mark key={at}>{part.text}</mark> : part.text))}
+            {"\n"}
+          </span>
         </span>
       ))}
     </pre>
@@ -47,6 +50,11 @@ function Skipped({ lines }: { lines: number }) {
 function Changes({ diff }: { diff: Answer }) {
   const shown = useMemo(() => shownOf(diff, MAX_SHOWN), [diff]);
   const note = noteOf(diff);
+  const lines = useRef<HTMLDivElement>(null);
+  // The unchanged lines above the first change can be long paragraphs: start at the change itself.
+  useLayoutEffect(() => {
+    lines.current?.querySelector(".ln-add, .ln-del")?.scrollIntoView({ block: "nearest" });
+  }, [shown]);
   return (
     <>
       {note !== null && <p className="git-note">{note}</p>}
@@ -57,7 +65,7 @@ function Changes({ diff }: { diff: Answer }) {
         </p>
       )}
       {shown.parts.length > 0 && (
-        <div className="git-scroll" tabIndex={0} aria-label="Changed lines">
+        <div ref={lines} className="git-scroll" tabIndex={0} aria-label="Changed lines">
           <div className="git-file-lines">
             {shown.parts.map((part, index) => (
               <Fragment key={index}>
