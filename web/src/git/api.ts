@@ -1,6 +1,6 @@
 /** Calls to the Git routes. A failure throws an Error whose message says why, for the user. */
 
-import type { CommittedNotebook, FilterState, GitStatus, NotARepository } from "./types";
+import type { Changes, Committed, CommittedNotebook, FilterState, GitStatus, NotARepository } from "./types";
 
 async function answer<T>(response: Response, what: string): Promise<T> {
   if (!response.ok) throw new Error(`Cannot ${what}: ${response.status} ${await response.text()}`);
@@ -19,6 +19,25 @@ async function call<T>(url: string, what: string, init?: RequestInit): Promise<T
 
 export function readStatus(): Promise<GitStatus | NotARepository> {
   return call("/api/git/status", "read the Git status");
+}
+
+function post<T>(url: string, what: string, body: object): Promise<T> {
+  return call(url, what, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+}
+
+/** The repository that holds `path` (a file or a folder; "" is the served folder), and its changes. */
+export function readChanges(path: string): Promise<Changes | NotARepository> {
+  return call(`/api/git/changes?path=${encodeURIComponent(path)}`, "read the Git changes");
+}
+
+/** Puts `paths` into the next commit of the repository that holds `path`, or takes them out of it. */
+export function writeStage(path: string, paths: string[], staged: boolean): Promise<Changes | NotARepository> {
+  return post("/api/git/stage", staged ? "stage" : "unstage", { path, paths, staged });
+}
+
+/** Commits what is staged in the repository that holds `path`. */
+export function writeCommit(path: string, message: string): Promise<Committed | NotARepository> {
+  return post("/api/git/commit", "commit", { path, message });
 }
 
 export function readCommitted(path: string, ref = "HEAD"): Promise<CommittedNotebook | NotARepository> {

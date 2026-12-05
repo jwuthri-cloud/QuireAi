@@ -22,7 +22,7 @@ The [example notebooks](examples/README.md) show every feature below, with their
 - [Requirements](#requirements) · [Quick start](#quick-start) · [How Claude is reached](#how-claude-is-reached)
   · [The notebook's Python](#the-notebooks-python)
 - [Tour](#tour): files and tabs, cells, Claude in a cell and in the panel, modes, mentions, chats, other
-  agents, arms, outputs, rich output, widgets, outline, find, variables, terminal, debugger, export, themes,
+  agents, arms, outputs, rich output, widgets, outline, Git, find, variables, terminal, debugger, export, themes,
   layout
 - [Keys](#keys) · [Security model](#security-model) · [Limits](#limits) · [Project layout](#project-layout)
   · [Develop](#develop)
@@ -313,6 +313,26 @@ next heading of the same or a higher level (`←` / `→` in command mode). Fold
 page: Claude still reads them and "run all" still runs them. The fold is saved in the notebook file
 (`metadata.quire.folded`); Jupyter ignores it.
 
+### Git
+
+`Cmd+Shift+G`, the **Git** tab of the sidebar or the branch button of the toolbar shows the repository
+that holds the open file. The folder Quire serves need not be a repository itself: it can lie inside
+one or hold several, and the open file says which one is on show.
+
+- **Changes** lists the files with a change that the next commit leaves, **Staged** the ones it takes.
+  `+` stages a file and `−` takes it out again; the buttons beside the two titles do it for every file.
+  A file edited after it was staged is in both lists.
+- A click on a notebook opens it and shows its changes since the last commit, cell by cell, with the
+  text you typed but have not saved. A changed cell can take its committed source back.
+- Type a message and press **Commit** (`Cmd+Enter` in the message). Under the message is the name and
+  email the commit is signed as. The repository's hooks run, as with `git commit` in a terminal. When a
+  hook or git says no, its words are shown and the message stays.
+- When the served folder is itself in a repository, the first line of the files names the branch and
+  each changed file carries a letter (`M`, `A`, `U`...). The box button there keeps outputs out of
+  commits: with it on, commits of notebooks hold the cells and no outputs.
+
+Quire has no pull, push, branch switch or merge: use the terminal (`Cmd+J`) for those.
+
 ### Find and replace
 
 `Cmd+F`, or `f` in command mode, opens the find bar over the sources of the cells. Options: match case, whole word, regular expression. `Enter` / `Shift+Enter` go to the next and
@@ -421,7 +441,7 @@ The button at the right of the top bar shows or hides the panel.
 | `o` | collapse or expand a question for Claude, or the outputs of a code cell |
 | `←` / `→` | fold / unfold the section under the selected heading |
 | `Cmd+S` | save |
-| `Cmd+Shift+E` / `Cmd+Shift+O` | show or hide the files / the outline |
+| `Cmd+Shift+E` / `Cmd+Shift+O` / `Cmd+Shift+G` | show or hide the files / the outline / Git |
 | `Cmd+K` | ask in the panel |
 | `Cmd+J` | show or hide the terminal |
 | `Cmd+F` / `f` | find and replace in the cells |
@@ -461,6 +481,11 @@ you are willing to execute. Within that, it keeps a page or a notebook from doin
 - **Files are shown, never run.** A text file is shown as text. An image is served with
   `Content-Security-Policy: sandbox` and `nosniff`, so an SVG opened at its address cannot run a script
   in Quire's origin. Quire saves a text file only over an existing one, never a notebook.
+- **Git runs nothing while you look.** To list the changes and to read a commit, Quire calls git with
+  hooks, filter programs, the file-system monitor and every transport turned off, so a repository from
+  someone else cannot make it run a program. Two actions are your own git, and happen only on your click
+  in the Git tab: staging runs the repository's clean filters (Git LFS, Quire's own), and a commit runs
+  its hooks, as both do in a terminal.
 - **Claude works within its mode.** In Read mode it can only read; in Ask mode it asks before it runs
   code, and every edit can be undone. Cells you hide from Claude are left out of its context and its
   tools refuse to read them. Claude has no access to the terminal. Codex and opencode get the same tools

@@ -27,6 +27,7 @@ export function globalKey(input: KeyInput): string | null {
   if (key === "p" && input.shift) return "view.palette";
   if (key === "o" && input.shift) return "view.outline";
   if (key === "e" && input.shift) return "view.files";
+  if (key === "g" && input.shift) return "view.git";
   if (key === "i" && input.shift) return "view.variables";
   return null;
 }

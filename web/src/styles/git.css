@@ -293,3 +293,178 @@
   font-size: var(--t-xs);
   color: var(--ink-3);
 }
+
+/* ---------- the Git view of the sidebar ---------- */
+.git-tab {
+  min-height: 0;
+  padding: 0 var(--s2) var(--s6);
+  overflow-y: auto;
+}
+.git-tab ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.git-none {
+  margin: 0;
+  padding: 2px var(--s1) var(--s2) 6px;
+  font-size: var(--t-sm);
+  line-height: 1.5;
+  color: var(--ink-3);
+  overflow-wrap: anywhere;
+}
+/* the commit: the message, who it is signed as, the button */
+.git-commit {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 0 var(--s3);
+  padding: 0 var(--s1);
+}
+.git-commit textarea {
+  min-height: 62px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: var(--surface-1);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  font-size: var(--t-sm);
+  line-height: 1.45;
+  color: var(--ink-1);
+  resize: vertical;
+}
+.git-commit textarea:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1px var(--focus-line);
+}
+.git-commit textarea::placeholder {
+  color: var(--ink-3);
+}
+.git-commit .btn {
+  justify-content: center;
+}
+.git-commit .btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.git-as {
+  margin: 0;
+  font-size: var(--t-xs);
+  color: var(--ink-3);
+  overflow-wrap: anywhere;
+}
+.git-as--none {
+  color: var(--warn);
+}
+/* what the commit came to */
+.git-done,
+.git-outside,
+.git-refused {
+  margin: 0 0 var(--s3);
+  padding: 0 var(--s1);
+  font-size: var(--t-sm);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.git-done {
+  color: var(--live);
+}
+.git-done code {
+  font-family: var(--font-mono);
+  font-size: var(--t-xs);
+}
+.git-outside {
+  color: var(--warn);
+}
+.git-refused {
+  color: var(--bad);
+}
+.git-refused p {
+  margin: 0 0 4px;
+}
+.git-refused pre {
+  max-height: 220px;
+  margin: 0;
+  padding: 6px 8px;
+  border-radius: var(--r-sm);
+  background: var(--surface-1);
+  overflow: auto;
+  font-family: var(--font-mono);
+  font-size: var(--t-xs);
+  line-height: 1.45;
+  color: var(--ink-2);
+  white-space: pre-wrap;
+}
+/* the two lists: what the commit takes, and what it leaves */
+.git-list {
+  margin: 0 0 var(--s3);
+}
+.git-list header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+  padding: 0 0 0 6px;
+}
+.git-list h3 {
+  margin: 0;
+  font-size: var(--t-xs);
+  font-weight: var(--w-semi);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.git-count-of {
+  font-family: var(--font-mono);
+  font-size: var(--t-xs);
+  color: var(--ink-3);
+}
+.git-list .grow {
+  flex: 1;
+}
+.git-tab .icon-btn {
+  width: 24px;
+  height: 24px;
+}
+.git-tab .icon-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.git-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.git-file {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-height: 26px;
+  padding: 2px var(--s2) 2px 6px;
+  border-radius: var(--r-sm);
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+  text-align: left;
+  transition: background var(--m-1), color var(--m-1);
+}
+.git-file:hover:not(:disabled) {
+  background: var(--surface-2);
+  color: var(--ink-1);
+}
+.git-file:disabled {
+  cursor: default;
+}
+.git-file .files-name {
+  flex: none;
+  max-width: 100%;
+}
+.git-where {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--t-xs);
+  color: var(--ink-4);
+}

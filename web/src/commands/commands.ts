@@ -254,6 +254,7 @@ export const COMMANDS: readonly Command[] = [
   ...DEBUG_COMMANDS,
   { id: "view.files", title: "Show or hide the files", keys: "⌘⇧E", run: (ctx) => toggleSidebar(ctx, "files") },
   { id: "view.outline", title: "Show or hide the outline", keys: "⌘⇧O", run: (ctx) => toggleSidebar(ctx, "outline") },
+  { id: "view.git", title: "Show or hide Git: changes, stage, commit", keys: "⌘⇧G", run: (ctx) => toggleSidebar(ctx, "git") },
   { id: "view.theme", title: "Switch to the next theme", run: () => nextTheme() },
   ...THEMES.map((theme) => ({ id: `theme.${theme.id}`, title: `Theme: ${theme.name}`, run: () => setTheme(theme.id) })),
   { id: "view.palette", title: "Show all commands", keys: "⌘⇧P", run: (ctx) => ctx.actions.setPalette(true) },

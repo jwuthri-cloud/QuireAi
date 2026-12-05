@@ -316,6 +316,7 @@ describe("commands", () => {
       globalKey(press("k", { mod: true })),
       globalKey(press("j", { mod: true })),
       globalKey(press("f", { mod: true })),
+      globalKey(press("g", { mod: true, shift: true })),
       globalKey(press("p", { mod: true, shift: true })),
       globalKey(press("i", { mod: true, shift: true })),
     ];
