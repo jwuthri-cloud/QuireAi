@@ -7,47 +7,34 @@ import { Drawer } from "../drawer/Drawer";
 import { parseDrawer } from "../drawer/stored";
 import { globalKey } from "../notebook/keyboard";
 import { type DrawerTab, INITIAL_UI, type UiActions, UiActionsContext, reduceUi } from "../notebook/ui";
+import type { VarsSummary } from "../protocol/table";
 import type { ClientMessage, KernelInfo, Variable, VarsView } from "../protocol/types";
 import { NotebookClient, type SocketLike } from "../sync/client";
 import { type NotebookState, reduce } from "../sync/reducer";
 import { ClientProvider } from "../sync/store";
 import { RUNTIME, makeSnapshot } from "../sync/testing";
 import { fitColumns } from "../lib/columns";
-import { askFor, askOf, columnsLabel, emptyLine, pageLabel, reversed, sortedBy, stepped, variablesKey } from "./view";
-
-function drawing(extra: Partial<VarsView> = {}): VarsView {
-  return {
-    t: "vars.view",
-    id: 1,
-    name: "df",
-    text: "",
-    error: null,
-    page: 0,
-    pages: 1,
-    offset: 0,
-    shown: 0,
-    column_count: 0,
-    sortable: [],
-    sort: null,
-    descending: false,
-    ...extra,
-  };
-}
+import { TABLE, drawing } from "./testing";
+import { askFor, askOf, columnsLabel, emptyLine, filtered, pageLabel, sortClicked, stepped, variablesKey } from "./view";
 
 function variable(name: string, extra: Partial<Variable> = {}): Variable {
   return { name, kind: "value", type: "int", shape: null, summary: "", cell: null, ...extra };
 }
 
-const FRAME = drawing({ pages: 20, page: 3, offset: 8, shown: 6, column_count: 24, sortable: ["name", "age", ""], sort: "age" });
+const FRAME = drawing({ pages: 20, page: 3, offset: 8, shown: 6, column_count: 24, table: { ...TABLE, sort: "age" } });
 const IDLE: KernelInfo = { ...RUNTIME.kernel, state: "idle" };
+const NOT_FILTERED = { filters: [], search: "" };
 
 describe("what the pane asks for", () => {
-  it("starts a variable at its first page and first columns, in its own order", () => {
-    expect(askFor("df")).toEqual({ name: "df", page: 0, offset: 0, sort: null, descending: false });
+  it("starts a variable at its first page and first columns, in its own order, not filtered", () => {
+    expect(askFor("df")).toEqual({ name: "df", page: 0, offset: 0, sort: null, descending: false, ...NOT_FILTERED });
   });
 
-  it("goes on from what a drawing shows", () => {
-    expect(askOf(FRAME)).toEqual({ name: "df", page: 3, offset: 8, sort: "age", descending: false });
+  it("goes on from what a drawing shows: its page, its columns, and a frame's order and filter", () => {
+    expect(askOf(FRAME)).toEqual({ name: "df", page: 3, offset: 8, sort: "age", descending: false, ...NOT_FILTERED });
+    const narrowed = { ...TABLE, filters: [{ column: "age", op: "gt" as const, value: "30", value2: "" }], search: "Par" };
+    expect(askOf(drawing({ table: narrowed }))).toMatchObject({ filters: narrowed.filters, search: "Par" });
+    expect(askOf(drawing({ page: 2 }))).toEqual({ name: "df", page: 2, offset: 0, sort: null, descending: false, ...NOT_FILTERED });
   });
 
   it("steps through the pages, and stops at both ends", () => {
@@ -66,12 +53,17 @@ describe("what the pane asks for", () => {
     expect(stepped({ ...FRAME, offset: 18 }, "columns.next")).toBeNull(); // 18 + 6 = all 24
   });
 
-  it("sorts from the first page, and a newly chosen column starts ascending", () => {
-    const down = { ...FRAME, descending: true };
-    expect(sortedBy(down, "name")).toEqual({ name: "df", page: 0, offset: 8, sort: "name", descending: false });
-    expect(sortedBy(down, null)).toMatchObject({ sort: null, page: 0 });
-    expect(reversed(FRAME)).toEqual({ name: "df", page: 0, offset: 8, sort: "age", descending: true });
-    expect(reversed(down)).toMatchObject({ descending: false });
+  it("sorts by a click on a header: ascending, descending, then the frame's own order, from the first page", () => {
+    const ask = askOf(FRAME);
+    expect(sortClicked(ask, "name")).toEqual({ ...ask, page: 0, sort: "name", descending: false });
+    expect(sortClicked(ask, "age")).toEqual({ ...ask, page: 0, sort: "age", descending: true });
+    expect(sortClicked({ ...ask, descending: true }, "age")).toEqual({ ...ask, page: 0, sort: null, descending: false });
+    expect(sortClicked({ ...ask, descending: true }, "name")).toMatchObject({ sort: "name", descending: false });
+  });
+
+  it("filters from the first page, and keeps the order and the columns", () => {
+    const conditions = [{ column: "age", op: "between" as const, value: "20", value2: "30" }];
+    expect(filtered(askOf(FRAME), conditions, "x")).toEqual({ ...askOf(FRAME), page: 0, filters: conditions, search: "x" });
   });
 
   it("counts the characters that fit the pane, within the limits of the protocol", () => {
@@ -164,15 +156,22 @@ describe("the messages", () => {
     socket.onopen?.();
     socket.onmessage?.(JSON.stringify(makeSnapshot([])));
     const first = client.viewVariable(ask);
-    const second = client.viewVariable({ ...ask, page: 2, sort: "age", descending: true });
+    const conditions = [{ column: "age", op: "ge" as const, value: "30", value2: "" }];
+    const second = client.viewVariable({ ...ask, page: 2, sort: "age", descending: true, filters: conditions, search: "Par" });
+    const third = client.summariseColumn({ name: "df", column: "age", filters: conditions, search: "" });
     expect(second).toBeGreaterThan(first!);
+    expect(third).toBeGreaterThan(second!);
     expect(socket.sent).toEqual([
-      { t: "vars.view", id: first, name: "df", width: 96, page: 0, offset: 0, sort: null, descending: false },
-      { t: "vars.view", id: second, name: "df", width: 96, page: 2, offset: 0, sort: "age", descending: true },
+      { t: "vars.view", id: first, name: "df", width: 96, page: 0, offset: 0, sort: null, descending: false, ...NOT_FILTERED },
+      { t: "vars.view", id: second, name: "df", width: 96, page: 2, offset: 0, sort: "age", descending: true, filters: conditions, search: "Par" },
+      { t: "vars.summary", id: third, name: "df", column: "age", filters: conditions, search: "" },
     ]);
 
     socket.onmessage?.(JSON.stringify(drawing({ id: second!, text: "drawn" })));
     expect(client.getView().state!.drawing).toMatchObject({ id: second, text: "drawn" });
+    const summary: VarsSummary = { t: "vars.summary", id: third!, name: "df", column: "age", summary: null, error: "The kernel stopped." };
+    socket.onmessage?.(JSON.stringify(summary));
+    expect(client.getView().state!.summary).toEqual(summary);
     expect(client.getView().notices).toEqual([]);
     client.stop();
   });
@@ -187,6 +186,12 @@ describe("the messages", () => {
     expect(state.drawing).toMatchObject({ id: 6, name: "other" });
     expect(reduce(state, makeSnapshot([])).drawing).toMatchObject({ id: 6 });
     expect(reduce(state, makeSnapshot([], { path: "other.ipynb" })).drawing).toBeNull();
+
+    const summary = (id: number): VarsSummary => ({ t: "vars.summary", id, name: "df", column: "age", summary: null, error: `${id}` });
+    state = reduce(reduce(state, summary(9)), summary(8));
+    expect(state.summary).toMatchObject({ id: 9 });
+    expect(reduce(state, makeSnapshot([])).summary).toMatchObject({ id: 9 });
+    expect(reduce(state, makeSnapshot([], { path: "other.ipynb" })).summary).toBeNull();
   });
 });
 
@@ -253,28 +258,67 @@ describe("VariablesPane", () => {
     expect(html).toContain("Choose a variable to look at it.");
   });
 
-  it("shows the drawing of the chosen variable in the theme's colours, with the controls it needs", () => {
-    const text = "\u001b[1mdf\u001b[0m\u001b[36m  DataFrame\u001b[0m\n\u001b[90m╭──╮\u001b[0m";
-    const html = render(stateWith(variables, { ...FRAME, text }));
-    expect(html).toMatch(/aria-current="true"[^>]*><span class="name">df</);
-    expect(html).toContain('<span style="color:var(--ansi-cyan)">  DataFrame</span>');
+  it("shows the drawing of a variable that is not a frame in the theme's colours, with the controls it needs", () => {
+    const text = "\u001b[1marr\u001b[0m\u001b[36m  ndarray\u001b[0m\n\u001b[90m╭──╮\u001b[0m";
+    const array = variable("arr", { type: "ndarray", shape: "60 x 50" });
+    const html = render(stateWith([...variables, array], drawing({ name: "arr", pages: 20, page: 3, offset: 8, shown: 6, column_count: 24, text })));
+    expect(html).toMatch(/aria-current="true"[^>]*><span class="name">arr</);
+    expect(html).toContain('<span style="color:var(--ansi-cyan)">  ndarray</span>');
     expect(html).toContain('<span style="color:var(--ansi-bright-black)">╭──╮</span>');
     expect(html).toContain("page 4 of 20");
     expect(html).toContain("columns 9–14 of 24");
-    expect(html).toMatch(/<option value="1" selected="">age<\/option>/);
-    expect(html).toContain('<option value="">Not sorted</option>');
-    expect(html).toMatch(/aria-label="Sorted ascending: sort descending"/);
     expect(html).not.toMatch(/aria-label="Next page"[^>]*disabled=""/);
+    expect(html).toContain("Filters, search and column summaries are for pandas and polars DataFrames and pandas Series.");
+    expect(html).not.toContain("frame-grid");
   });
 
-  it("offers no page or sort control for a variable that is not a table, and none that leads nowhere", () => {
+  it("offers no page control for a variable that is not a table, and none that leads nowhere", () => {
     const panel = render(stateWith(variables, drawing({ name: "total", text: "╭─ total: function ─╮" })));
     expect(panel).toContain("╭─ total: function ─╮");
     expect(panel).not.toContain("page 1 of");
     expect(panel).not.toContain("<select");
-    const first = render(stateWith(variables, drawing({ pages: 3, sortable: ["a"], text: "x" })));
+    const first = render(stateWith(variables, drawing({ pages: 3, text: "x" })));
     expect(first).toMatch(/aria-label="Previous page"[^>]*disabled=""/);
-    expect(first).toMatch(/aria-label="Sorted ascending: sort descending"[^>]*disabled=""/); // not sorted yet
+  });
+
+  it("shows a frame as a grid: a header per column to sort it and to summarise it, its rows, and the filter", () => {
+    const conditions = [{ column: "age", op: "gt" as const, value: "20", value2: "" }];
+    const table = { ...TABLE, rows: 1000, matched: 3, sort: "age", descending: true, filters: conditions };
+    const html = render(stateWith(variables, drawing({ pages: 1, shown: 3, column_count: 3, table })));
+    expect(html).toContain('<table class="frame-grid">');
+    expect(html).toContain("3 of 1,000 rows");
+    expect(html).toContain('aria-label="Search all columns"');
+    expect(html).toMatch(/<th scope="col" aria-sort="descending" class="is-number">/);
+    expect(html).toContain('aria-label="Sorted by age, descending: show the frame&#x27;s own order"');
+    expect(html).toContain('aria-label="Sort by name, ascending"');
+    expect(html).toContain('aria-label="Summary of score"');
+    expect(html).toContain('<th scope="row" class="frame-index">r1</th>');
+    expect(html).toContain('<td class="is-number">1.5</td>');
+    expect(html).toContain('<td class="is-number is-missing">nan</td>');
+    expect(html).toContain('<td class="is-number">2.0</td>'); // a whole number in a column of floats
+    expect(html).toContain('<td class="is-missing">None</td>');
+    // The pane opens on the filter of the last answer: one condition, ready to change.
+    expect(html).toContain('aria-label="Conditions: all must hold"');
+    expect(html).toMatch(/<select aria-label="Condition">.*<option value="gt" selected="">&gt;<\/option>/);
+    expect(html).toContain('aria-label="Copy the filter and the order as code"');
+    expect(html).toContain('aria-label="Show full size"');
+    expect(html).not.toContain("vars-offer");
+  });
+
+  it("says why a frame shows no rows", () => {
+    const failed = { ...TABLE, matched: 0, cells: [], index: [], problem: "'abc' is not a number." };
+    const html = render(stateWith(variables, drawing({ table: failed })));
+    expect(html).toContain('<p class="frame-line is-bad" role="alert">&#x27;abc&#x27; is not a number.</p>');
+    expect(html).not.toContain("No row passes the filter.");
+    const none = render(stateWith(variables, drawing({ table: { ...failed, problem: null, search: "zzz" } })));
+    expect(none).toContain("0 of 3 rows");
+    expect(none).toContain("No row passes the filter.");
+  });
+
+  it("says plainly that a polars LazyFrame is shown by its schema only", () => {
+    const lazy = variable("lf", { type: "LazyFrame" });
+    const html = render(stateWith([lazy], drawing({ name: "lf", text: "╭─ lf: LazyFrame ─╮" })));
+    expect(html).toContain("A polars LazyFrame shows its schema only");
   });
 
   it("says in one line why the kernel cannot show the variable now, and when the variable is gone", () => {

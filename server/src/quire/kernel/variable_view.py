@@ -1,11 +1,17 @@
-"""Draws one kernel variable with rich, for the Variables pane.
+"""One kernel variable for the Variables pane: a frame as a grid of cells, anything else drawn with rich.
 
-The kernel helper's `view()` reads one page of the variable as plain data. This module asks for it and
-turns it into text with ANSI colour codes, never wider than the pane. It uses bold and the 16 standard
-colours only: the page draws those with the colours of its theme.
+The kernel helper's `view()` reads one page of the variable as plain data. A pandas or polars frame goes
+to the page as cells (a `FrameTable`), which the page shows as a grid it can filter and sort. Any other
+value is turned into text with ANSI colour codes, never wider than the pane. That text uses bold and the
+16 standard colours only: the page draws those with the colours of its theme.
+
+Requests reach the kernel as one JSON string: variable names, column names and filter values are data
+there, never code. The kernel stops its own work at a time limit (`KERNEL_SECONDS`) a little shorter than
+the one this module waits for (`VIEW_TIMEOUT`), so that it can say what took too long.
 """
 
 import io
+import json
 import logging
 from dataclasses import dataclass
 from typing import Any
@@ -18,13 +24,15 @@ from rich.table import Table
 from rich.text import Text
 
 from .. import protocol as p
+from .. import table_protocol as tp
 from ..context.variables import format_detail
 from .session import EvaluationError, KernelBusy, KernelDied, KernelSession
 
 log = logging.getLogger("quire")
 
 PAGE_ROWS = 50
-VIEW_TIMEOUT = 10.0  # seconds: ordering a column of a large frame takes a few
+VIEW_TIMEOUT = 10.0  # seconds: filtering or ordering a column of a large frame takes a few
+KERNEL_SECONDS = 8.0  # the kernel's own limit for a filter, a sort or a summary
 MAX_COLUMN = 28  # characters: a longer cell ends in "…"
 EDGES = 3  # characters a column takes besides its text: a space on each side and a border
 
@@ -73,10 +81,8 @@ def _column(header: Text, values: list[Any], style: str = "") -> Column:
     return Column(header, [_cell(value, style) for value in values], right)
 
 
-def _header(name: str, dtype: str | None, arrow: str) -> Text:
+def _header(name: str, dtype: str | None) -> Text:
     header = Text(name.translate(_ESCAPES))
-    if arrow:
-        header.append(" " + arrow, style="yellow")
     if dtype is not None:
         header.append("\n" + dtype.translate(_ESCAPES), style="not bold cyan")
     return header
@@ -111,14 +117,10 @@ def _fitting(index: Column, columns: list[Column], width: int) -> int:
 
 
 def _grid(data: dict[str, Any], width: int) -> tuple[Table, int]:
-    """The table of a frame or an array: the index, then as many columns as fit. Returns that number too."""
-    arrow = "▼" if data["descending"] else "▲"
+    """The table of an array: the index, then as many columns as fit. Returns that number too."""
     index = _column(Text((data["index_name"] or "").translate(_ESCAPES), style=QUIET), data["index"], QUIET)
     columns = [
-        _column(
-            _header(column["name"], column["dtype"], arrow if column["name"] == data["sort"] else ""),
-            [row[position] for row in data["cells"]],
-        )
+        _column(_header(column["name"], column["dtype"]), [row[position] for row in data["cells"]])
         for position, column in enumerate(data["columns"])
     ]
     shown = _fitting(index, columns, width)
@@ -157,17 +159,9 @@ def _grid_footer(data: dict[str, Any], shown: int) -> list[Text]:
     parts = [_part("rows", data["first"], len(data["index"]), data["rows"])]
     if shown < data["column_count"]:
         parts.append(_part("columns", data["offset"], shown, data["column_count"]))
-    if data["sort"] is not None:
-        parts.append(f"sorted by {data['sort']}, {'descending' if data['descending'] else 'ascending'}")
     if "slice" in data:
         parts.append(f"in {data['name']}{data['slice']}")
     return _footer(data, parts)
-
-
-def _frame(data: dict[str, Any], width: int) -> tuple[RenderableType, int]:
-    table, shown = _grid(data, width)
-    title = _title(data, f"{_count(data['rows'], 'row')} x {_count(data['column_count'], 'column')}")
-    return Group(title, table, *_grid_footer(data, shown)), shown
 
 
 def _array(data: dict[str, Any], width: int) -> tuple[RenderableType, int]:
@@ -222,16 +216,36 @@ def _ansi(renderable: RenderableType, width: int) -> str:
     return out.getvalue().rstrip("\n")
 
 
+_TABLE_KEYS = ("library", "series", "rows", "matched", "first", "columns", "described", "index_name")
+_TABLE_KEYS += ("index", "cells", "sort", "descending", "problem")
+
+
+def _frame(request: p.VarsViewMessage, data: dict[str, Any]) -> p.VarsView:
+    """A frame, as cells for the page's grid. The filter and the search go back as they were asked."""
+    table = tp.FrameTable.model_validate(
+        {
+            **{key: data[key] for key in _TABLE_KEYS},
+            "note": data.get("note"),
+            "filters": request.filters,
+            "search": request.search,
+        }
+    )
+    shows = {key: data[key] for key in ("page", "pages", "offset", "column_count")}
+    return p.VarsView(id=request.id, name=request.name, shown=len(table.columns), table=table, **shows)
+
+
 def draw(request: p.VarsViewMessage, data: dict[str, Any]) -> p.VarsView:
     """The answer to a request, from what the kernel helper's `view()` returned for it."""
     width = request.width
     if "error" in data:
         return p.VarsView(id=request.id, name=request.name, error=f"The kernel has {data['error']}.")
     kind = data.get("view")  # absent: the helper described the variable with `inspect()`
-    if kind in ("frame", "array"):
-        drawn, shown = (_frame if kind == "frame" else _array)(data, width)
-        shows = {key: data[key] for key in ("page", "pages", "offset", "column_count", "sortable", "sort")}
-        shows.update(shown=shown, descending=data["descending"])
+    if kind == "table":
+        return _frame(request, data)
+    if kind == "array":
+        drawn, shown = _array(data, width)
+        shows = {key: data[key] for key in ("page", "pages", "offset", "column_count")}
+        shows.update(shown=shown)
     elif kind == "items":
         drawn, shows = _items(data, width), {"page": data["page"], "pages": data["pages"]}
     else:
@@ -239,32 +253,80 @@ def draw(request: p.VarsViewMessage, data: dict[str, Any]) -> p.VarsView:
     return p.VarsView(id=request.id, name=request.name, text=_ansi(drawn, width), **shows)
 
 
-async def view_variable(session: KernelSession | None, request: p.VarsViewMessage) -> p.VarsView:
-    """Draws the variable a page asked for, or says in one line why the kernel cannot show it now."""
-
-    def line(text: str) -> p.VarsView:
-        return p.VarsView(id=request.id, name=request.name, error=text)
-
+async def _ask(
+    session: KernelSession | None, call: str, arguments: dict[str, Any], waits: str
+) -> dict[str, Any] | str:
+    """Calls a function of the kernel helper with its arguments as one JSON string. Returns the answer,
+    or one line that says why the kernel cannot give it now. `waits` names what the user waits for."""
     if session is None or session.state == "dead":
-        return line("No kernel is running.")
+        return "No kernel is running."
     if session.state == "starting":
-        return line("The kernel is starting.")
+        return "The kernel is starting."
     if session.state == "busy" and not session.has_subshell:
-        return line("The kernel is busy running a cell. The variable shows when the cell has ended.")
-    call = (
-        f"view({request.name!r}, {request.page}, {PAGE_ROWS}, {request.offset}, "
-        f"{request.sort!r}, {request.descending})"
-    )
+        return f"The kernel is busy running a cell. {waits} shows when the cell has ended."
     try:
-        data = await session.helper(call, timeout=VIEW_TIMEOUT)
+        return await session.helper(f"{call}({json.dumps(arguments)!r})", timeout=VIEW_TIMEOUT)
     except KernelBusy:
-        return line(f"The kernel is busy: it did not answer in {VIEW_TIMEOUT:.0f} seconds.")
+        return f"The kernel is busy: it did not answer in {VIEW_TIMEOUT:.0f} seconds."
     except KernelDied:
-        return line("The kernel stopped.")
+        return "The kernel stopped."
     except EvaluationError as error:
-        return line(f"The kernel could not show {request.name}: {error}")
+        return f"The kernel could not show {arguments['name']}: {error}"
+
+
+def _filters(filters: list[tp.ColumnFilter]) -> list[dict[str, str]]:
+    return [condition.model_dump() for condition in filters]
+
+
+async def view_variable(session: KernelSession | None, request: p.VarsViewMessage) -> p.VarsView:
+    """Shows the variable a page asked for, or says in one line why the kernel cannot show it now."""
+    arguments = {
+        "name": request.name,
+        "page": request.page,
+        "size": PAGE_ROWS,
+        "offset": request.offset,
+        "sort": request.sort,
+        "descending": request.descending,
+        "filters": _filters(request.filters),
+        "search": request.search,
+        "seconds": KERNEL_SECONDS,
+    }
+    data = await _ask(session, "view", arguments, "The variable")
+    if isinstance(data, str):
+        return p.VarsView(id=request.id, name=request.name, error=data)
     try:
         return draw(request, data)
     except Exception as error:  # this runs in a task of its own: nobody else would report the failure
         log.exception("drawing %s failed", request.name)
-        return line(f"Quire could not draw {request.name}: {type(error).__name__}: {error}")
+        return p.VarsView(
+            id=request.id, name=request.name, error=f"Quire could not draw {request.name}: {_reason(error)}"
+        )
+
+
+async def summarise_column(session: KernelSession | None, request: tp.VarsSummaryMessage) -> tp.VarsSummary:
+    """A summary of one column of a frame, on the rows that pass the filter, or one line that says why
+    there is none."""
+    arguments = {
+        "name": request.name,
+        "column": request.column,
+        "filters": _filters(request.filters),
+        "search": request.search,
+        "seconds": KERNEL_SECONDS,
+    }
+    answer = tp.VarsSummary(id=request.id, name=request.name, column=request.column)
+    data = await _ask(session, "summary", arguments, "The summary")
+    if isinstance(data, str):
+        return answer.model_copy(update={"error": data})
+    if "error" in data:
+        return answer.model_copy(update={"error": f"The kernel has {data['error']}."})
+    if "problem" in data:
+        return answer.model_copy(update={"error": data["problem"]})
+    try:
+        return answer.model_copy(update={"summary": tp.ColumnSummary.model_validate(data["summary"])})
+    except Exception as error:  # as above: nobody else would report it
+        log.exception("summarising %s failed", request.name)
+        return answer.model_copy(update={"error": f"Quire could not read the summary: {_reason(error)}"})
+
+
+def _reason(error: Exception) -> str:
+    return f"{type(error).__name__}: {error}"

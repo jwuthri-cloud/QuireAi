@@ -10,6 +10,7 @@ import type {
   Turn,
   VarsView,
 } from "../protocol/types";
+import type { VarsSummary } from "../protocol/table";
 import { isWidgetNews } from "../widgets/link";
 import { applyOps } from "./ops";
 
@@ -29,6 +30,8 @@ export interface NotebookState {
   reports: Readonly<Record<string, ContextReport>>;
   /** The variable the server drew last for this page (the Variables pane). */
   drawing: VarsView | null;
+  /** The summary of a frame's column the kernel made last for this page. */
+  summary: VarsSummary | null;
 }
 
 /** A message arrived that the current state cannot take: the client must ask for a new snapshot. */
@@ -59,7 +62,7 @@ export function reduce(state: NotebookState | null, message: ServerMessage): Not
     const { t: _t, widgets: _widgets, widgets_closed: _closed, ...snapshot } = message;
     // Reports and the drawing are not part of a snapshot; those of the same notebook stay across a reconnect.
     const kept = state?.path === message.path ? state : null;
-    return { ...snapshot, reports: kept?.reports ?? {}, drawing: kept?.drawing ?? null };
+    return { ...snapshot, reports: kept?.reports ?? {}, drawing: kept?.drawing ?? null, summary: kept?.summary ?? null };
   }
   if (state === null) throw new SyncError(`'${message.t}' arrived before the first snapshot`);
   if (isWidgetNews(message)) return state; // for the widget link, like the models of a snapshot
@@ -96,6 +99,8 @@ export function reduce(state: NotebookState | null, message: ServerMessage): Not
     case "vars.view":
       // Answers can overtake each other: the answer to an older request never replaces a newer one.
       return state.drawing !== null && message.id < state.drawing.id ? state : { ...state, drawing: message };
+    case "vars.summary":
+      return state.summary !== null && message.id < state.summary.id ? state : { ...state, summary: message };
     case "debug.vars":
     case "debug.eval": // answers to one page's questions: the debug link takes them (debugger/link.ts)
     case "error":

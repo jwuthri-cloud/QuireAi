@@ -21,6 +21,7 @@ import type {
   VarsViewRequest,
 } from "../protocol/types";
 import { DebugLink } from "../debugger/link";
+import type { VarsSummaryRequest } from "../protocol/table";
 import { CellEditors } from "../find/editors";
 import { CodeHelp } from "./codeHelp";
 import { WidgetLink, isWidgetNews } from "../widgets/link";
@@ -557,6 +558,13 @@ export class NotebookClient {
   viewVariable(ask: Omit<VarsViewRequest, "t" | "id">): number | null {
     this.views += 1;
     return this.send({ t: "vars.view", id: this.views, ...ask }) ? this.views : null;
+  }
+
+  /** Asks the kernel to summarise one column of a frame: the answer arrives as `state.summary`. Numbered
+   * like `viewVariable`; null when the server cannot be reached now. */
+  summariseColumn(ask: Omit<VarsSummaryRequest, "t" | "id">): number | null {
+    this.views += 1;
+    return this.send({ t: "vars.summary", id: this.views, ...ask }) ? this.views : null;
   }
 
   /**

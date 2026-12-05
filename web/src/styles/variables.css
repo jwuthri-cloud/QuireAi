@@ -107,16 +107,12 @@
   background: none;
   color: var(--ink-3);
 }
-.vars-controls select {
-  height: 24px;
-  max-width: 200px;
-  padding: 0 4px;
-  border: 0;
-  border-radius: var(--r-sm);
-  background: var(--surface-1);
-  color: var(--ink-2);
-  font: inherit;
-  cursor: pointer;
+/* What the viewer does not offer for this kind of value: one quiet line. */
+.vars-offer {
+  flex: 1 1 240px;
+  min-width: 0;
+  padding: 4px 0;
+  color: var(--ink-3);
 }
 .vars-drawing {
   position: relative; /* for the probe */
@@ -149,4 +145,409 @@
 .vars-probe {
   position: absolute;
   visibility: hidden;
+}
+
+/* ---------- in the pane, or full size ---------- */
+/* In the pane the holder leaves no box: the view is the second column of .vars-body. */
+.vars-holder {
+  display: contents;
+}
+.vars-elsewhere {
+  align-self: start;
+}
+.frame-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-palette);
+  display: grid;
+  padding: var(--s6);
+  background: color-mix(in oklab, var(--bg) 55%, transparent);
+}
+.frame-full {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  border-radius: var(--r-lg);
+  background: var(--raise);
+  box-shadow: var(--raise-shadow);
+  outline: none;
+}
+.frame-full > header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px var(--s4) 0 var(--s5);
+}
+.frame-full h2 {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--t-lg);
+  font-weight: var(--w-med);
+  color: var(--ink-1);
+}
+.frame-full .grow {
+  flex: 1;
+}
+
+/* ---------- a frame: the grid ---------- */
+/* The grid scrolls in its own box, under the bar and the conditions, which stay. */
+.vars-drawing.is-table {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr); /* as wide as the pane, whatever the grid holds */
+  overflow: hidden;
+  padding-bottom: 0;
+}
+.frame {
+  display: grid;
+  grid-template-rows: auto auto auto auto auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr); /* the grid scrolls; it never widens the view */
+  min-width: 0;
+  min-height: 0;
+  font-size: var(--t-xs);
+  color: var(--ink-3);
+}
+.frame-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--s3);
+  padding-bottom: var(--s1);
+}
+.frame-bar .grow {
+  flex: 1;
+}
+.frame-bar .group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  white-space: nowrap;
+}
+.frame .icon-btn {
+  width: 24px;
+  height: 24px;
+}
+.frame .icon-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.frame .icon-btn:disabled:hover {
+  background: none;
+  color: var(--ink-3);
+}
+.frame .icon-btn[aria-pressed="true"] {
+  background: var(--surface-3);
+  color: var(--ink-1);
+}
+.frame .btn svg {
+  width: 14px;
+  height: 14px;
+}
+.frame-rows {
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.frame-search {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 1 220px;
+  min-width: 120px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: var(--r-sm);
+  background: var(--surface-1);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+.frame-search:focus-within {
+  box-shadow: inset 0 0 0 1px var(--focus-line);
+}
+.frame-search svg {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.6;
+}
+.frame input,
+.frame select {
+  min-width: 0;
+  height: 24px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: var(--surface-1);
+  color: var(--ink-1);
+  font-family: var(--font-mono);
+  font-size: var(--t-xs);
+  outline: none;
+}
+.frame-search input {
+  flex: 1;
+  padding: 0;
+  background: none;
+}
+.frame input::placeholder {
+  font-family: var(--font-ui);
+  color: var(--ink-3);
+}
+
+/* ---------- conditions ---------- */
+.frame-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0 0 var(--s1);
+  list-style: none;
+}
+.frame-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.frame-filter select {
+  max-width: 180px;
+  padding: 0 4px;
+  cursor: pointer;
+}
+.frame-filter input {
+  flex: 0 1 160px;
+  padding: 0 8px;
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+.frame-filter input:focus,
+.frame-filter select:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--focus-line);
+}
+.frame-filter input[aria-invalid="true"] {
+  box-shadow: inset 0 0 0 1px var(--bad);
+}
+.frame-filter-problem {
+  color: var(--bad);
+}
+.frame-line {
+  margin: 0;
+  padding: 2px 0;
+  overflow-wrap: anywhere;
+  color: var(--ink-3);
+}
+.frame-line.is-bad {
+  color: var(--bad);
+}
+
+/* ---------- the table ---------- */
+.frame-main {
+  grid-row: -2; /* the last row, which takes the height that is left, whatever lines stand above */
+  display: flex;
+  min-height: 0;
+  gap: var(--s3);
+}
+.frame-scroll {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  padding-bottom: var(--s3);
+  transition: opacity var(--m-1);
+}
+.frame.is-awaited .frame-scroll,
+.frame-summary.is-awaited {
+  opacity: 0.55;
+}
+.frame-grid {
+  border-collapse: separate;
+  border-spacing: 0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-variant-ligatures: none;
+  color: var(--ink-1);
+}
+.frame-grid th,
+.frame-grid td {
+  max-width: 28ch;
+  padding: 2px 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+}
+.frame-grid thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 0 2px 0 6px;
+  background: var(--bg-2);
+  border-bottom-color: var(--line-2);
+  font-weight: var(--w-med);
+  vertical-align: bottom;
+}
+.frame-full .frame-grid thead th {
+  background: var(--raise);
+}
+.frame-grid .is-number {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.frame-grid .is-missing {
+  color: var(--ink-3);
+}
+.frame-grid .frame-index {
+  color: var(--ink-3);
+  font-weight: var(--w-reg);
+}
+.frame-head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.frame-grid .is-number .frame-head {
+  justify-content: flex-end;
+}
+.frame-sort {
+  display: grid;
+  min-width: 0;
+  padding: 3px 4px;
+  border-radius: var(--r-sm);
+  text-align: inherit;
+  color: var(--ink-1);
+}
+.frame-sort:hover {
+  background: var(--surface-2);
+}
+.frame-sort .name {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.frame-sort .name svg {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  stroke: var(--accent-ink);
+  fill: none;
+  stroke-width: 2;
+}
+.frame-sort .dtype,
+.frame-summary .dtype {
+  font-size: var(--t-xs);
+  font-weight: var(--w-reg);
+  color: var(--ansi-cyan);
+}
+
+/* ---------- a column's summary ---------- */
+.frame-summary {
+  flex: 0 0 260px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  min-height: 0;
+  padding: 0 0 var(--s3) var(--s3);
+  overflow-y: auto;
+  border-left: 1px solid var(--line);
+  transition: opacity var(--m-1);
+}
+.frame-summary header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.frame-summary .grow {
+  flex: 1;
+}
+.frame-summary h3 {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: var(--t-sm);
+  font-weight: var(--w-med);
+  color: var(--ink-1);
+}
+.frame-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  gap: 2px var(--s3);
+  margin: 0;
+}
+.frame-facts div {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+.frame-facts dt {
+  color: var(--ink-3);
+}
+.frame-facts dd {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-1);
+}
+.frame-histogram {
+  margin: 0;
+}
+.frame-histogram .bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 1px;
+  height: 72px;
+  border-bottom: 1px solid var(--line-2);
+}
+.frame-histogram .bars span {
+  flex: 1;
+  min-width: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--series-1);
+}
+.frame-histogram figcaption {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s2);
+  font-family: var(--font-mono);
+}
+.frame-top {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.frame-top li {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s2);
+  padding: 1px 4px;
+  font-family: var(--font-mono);
+}
+.frame-top .value {
+  z-index: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink-1);
+}
+.frame-top .value.is-missing {
+  color: var(--ink-3);
+}
+.frame-top .count {
+  z-index: 1;
+  font-variant-numeric: tabular-nums;
+}
+.frame-top .bar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 2px;
+  background: var(--accent-soft);
 }

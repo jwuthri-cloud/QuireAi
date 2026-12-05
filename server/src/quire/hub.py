@@ -28,7 +28,7 @@ from .kernel.debugger import Debugger
 from .kernel.executor import DebugHook, Executor, RunResult
 from .kernel.interpreter import KernelUnavailable, choose_interpreter
 from .kernel.session import EvaluationError, KernelBusy, KernelDied, KernelSession, KernelState
-from .kernel.variable_view import view_variable
+from .kernel.variable_view import summarise_column, view_variable
 from .kernel.widgets import MAX_MESSAGE_BYTES, Values, message_size, too_large
 
 SAVE_DELAY = 1.0  # seconds of quiet before an autosave
@@ -200,6 +200,8 @@ class Room:
                 await self.agent.decide_arms(message.action, message.group, message.arm)
             case p.VarsViewMessage():
                 self._spawn(self._view_variable(connection, message))  # the kernel may take a while
+            case p.VarsSummaryMessage():
+                self._spawn(self._summarise_column(connection, message))
             case p.WidgetMessage():
                 self._to_widget(connection, message)
             case p.CompleteRequest() | p.InspectRequest():
@@ -433,6 +435,9 @@ class Room:
 
     async def _code_help(self, connection: Connection, message: p.CompleteRequest | p.InspectRequest) -> None:
         connection.send(await code_help.answer(self.session, message))
+
+    async def _summarise_column(self, connection: Connection, message: p.VarsSummaryMessage) -> None:
+        connection.send(await summarise_column(self.session, message))
 
     def _to_widget(self, connection: Connection, message: p.WidgetMessage) -> None:
         """A widget on a page talks to its model in the kernel."""

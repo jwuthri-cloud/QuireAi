@@ -1,27 +1,18 @@
-/** The Variables tab of the drawer: the kernel's variables on the left, and on the right the chosen one
- * as the server drew it with rich: text with colour codes, as wide as the pane has characters. */
+/** The Variables tab of the drawer: the kernel's variables on the left, and on the right the chosen one.
+ * A frame is a grid to filter, sort and summarise (FrameView); any other value is the server's drawing
+ * with rich: text with colour codes, as wide as the pane has characters. The same view also opens full
+ * size, over the notebook, for a frame that the narrow pane cannot show well. */
 
-import { ArrowDownWideNarrow, ArrowUpNarrowWide, ChevronLeft, ChevronRight, type LucideIcon, X } from "lucide-react";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight, type LucideIcon, X } from "lucide-react";
+import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import "../styles/variables.css";
 import { PROBE, useFittingColumns } from "../lib/columns";
 import { Ansi } from "../outputs/AnsiText";
 import type { VarsView } from "../protocol/types";
 import type { NotebookState } from "../sync/reducer";
 import { useClient } from "../sync/store";
-import {
-  type Ask,
-  type Step,
-  askFor,
-  askOf,
-  columnsLabel,
-  emptyLine,
-  pageLabel,
-  reversed,
-  sortedBy,
-  stepped,
-  variablesKey,
-} from "./view";
+import { FrameView } from "./FrameView";
+import { type Ask, type Step, askFor, askOf, columnsLabel, emptyLine, notOffered, pageLabel, stepped, variablesKey } from "./view";
 
 /** Counts the runs that ended while the pane is open: each one may have changed the variable on show. */
 function useRunsEnded(busy: boolean): number {
@@ -34,7 +25,7 @@ function useRunsEnded(busy: boolean): number {
   return ended;
 }
 
-/** Pages of rows, windows of columns and the order of a frame. Each control asks the server again. */
+/** Pages of rows and windows of columns of a drawing. Each control asks the server again. */
 function Controls({ view, onAsk }: { view: VarsView; onAsk(ask: Ask): void }) {
   const step = (to: Step, label: string, Icon: LucideIcon) => {
     const next = stepped(view, to);
@@ -60,43 +51,20 @@ function Controls({ view, onAsk }: { view: VarsView; onAsk(ask: Ask): void }) {
           {step("columns.next", "Next columns", ChevronRight)}
         </span>
       )}
-      {view.sortable.length > 0 && (
-        <span className="group">
-          <select
-            aria-label="Sort by a column"
-            title="Sort by a column"
-            // By position: a column may have any name, also an empty one.
-            value={view.sort === null ? "" : String(view.sortable.indexOf(view.sort))}
-            onChange={(event) => {
-              const at = event.target.value;
-              onAsk(sortedBy(view, at === "" ? null : view.sortable[Number(at)]!));
-              event.target.blur(); // back to the notebook: the keys are commands again
-            }}
-          >
-            <option value="">Not sorted</option>
-            {view.sortable.map((column, index) => (
-              <option key={index} value={index}>
-                {column}
-              </option>
-            ))}
-          </select>
-          <button
-            className="icon-btn"
-            aria-label={view.descending ? "Sorted descending: sort ascending" : "Sorted ascending: sort descending"}
-            title={view.descending ? "Sorted descending: sort ascending" : "Sorted ascending: sort descending"}
-            disabled={view.sort === null}
-            onClick={() => onAsk(reversed(view))}
-          >
-            {view.descending ? <ArrowDownWideNarrow /> : <ArrowUpNarrowWide />}
-          </button>
-        </span>
-      )}
     </>
   );
 }
 
-/** The chosen variable, drawn. Asks the server, and asks again when the answer may have changed. */
-function Detail({ state, ask, onAsk }: { state: NotebookState; ask: Ask | null; onAsk(ask: Ask): void }) {
+interface DetailProps {
+  state: NotebookState;
+  ask: Ask | null;
+  full: boolean;
+  onAsk(ask: Ask): void;
+  onFull(full: boolean): void;
+}
+
+/** The chosen variable. Asks the server, and asks again when the answer may have changed. */
+function Detail({ state, ask, full, onAsk, onFull }: DetailProps) {
   const client = useClient();
   const box = useRef<HTMLDivElement>(null);
   const probe = useRef<HTMLSpanElement>(null);
@@ -114,10 +82,19 @@ function Detail({ state, ask, onAsk }: { state: NotebookState; ask: Ask | null; 
 
   const view = ask !== null && state.drawing?.name === ask.name ? state.drawing : null;
   const awaited = view !== null && view.id !== sent; // an older drawing of the variable, while the new one comes
+  const table = view !== null && view.error === null ? view.table : null;
+  const type = state.runtime.variables.find((variable) => variable.name === ask?.name)?.type;
   return (
     <div className="vars-detail">
-      <div className="vars-controls">{view !== null && view.error === null && <Controls view={view} onAsk={onAsk} />}</div>
-      <div className={awaited ? "vars-drawing is-awaited" : "vars-drawing"} ref={box}>
+      <div className="vars-controls">
+        {view !== null && view.error === null && table === null && (
+          <>
+            <Controls view={view} onAsk={onAsk} />
+            <span className="vars-offer">{notOffered(type)}</span>
+          </>
+        )}
+      </div>
+      <div className={[table === null ? "vars-drawing" : "vars-drawing is-table", awaited ? "is-awaited" : ""].join(" ").trim()} ref={box}>
         <span className="vars-probe" ref={probe} aria-hidden="true">
           {PROBE}
         </span>
@@ -128,11 +105,83 @@ function Detail({ state, ask, onAsk }: { state: NotebookState; ask: Ask | null; 
             {view.error}
           </p>
         )}
-        {view !== null && view.error === null && (
+        {ask !== null && view !== null && table !== null && (
+          <FrameView
+            key={ask.name}
+            name={ask.name}
+            view={view}
+            table={table}
+            ask={ask}
+            awaited={awaited}
+            full={full}
+            summary={state.summary}
+            freshness={`${ended}\n${listed}\n${state.conn}`}
+            onAsk={onAsk}
+            onFull={onFull}
+          />
+        )}
+        {view !== null && view.error === null && table === null && (
           <pre>
             <Ansi text={view.text} />
           </pre>
         )}
+      </div>
+    </div>
+  );
+}
+
+interface HolderProps {
+  /** The variable on show, when it is shown full size. */
+  full: string | null;
+  children: ReactNode;
+  onClose(): void;
+}
+
+/**
+ * Holds the chosen variable: in the pane, or full size, over the notebook, nearly as large as the window.
+ * Both are the same elements with other classes, so the view keeps what the user was typing when it
+ * changes size. Full size, Esc closes it, and the notebook's command keys wait.
+ */
+function Holder({ full, children, onClose }: HolderProps) {
+  const dialog = useRef<HTMLDivElement>(null);
+  const open = full !== null;
+  useEffect(() => {
+    if (!open) return;
+    const opener = document.activeElement;
+    dialog.current?.focus();
+    return () => {
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+    };
+  }, [open]);
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (!open) return;
+    if (event.key === "Escape") onClose();
+    // The notebook reads command keys on the document: here they belong to the viewer. Shortcuts with
+    // Cmd (Ctrl) still reach it, such as saving.
+    if (!event.metaKey && !event.ctrlKey) event.stopPropagation();
+  };
+  return (
+    <div className={open ? "frame-backdrop" : "vars-holder"} onMouseDown={open ? onClose : undefined}>
+      <div
+        ref={dialog}
+        className={open ? "frame-full" : "vars-holder"}
+        role={open ? "dialog" : undefined}
+        aria-modal={open ? true : undefined}
+        aria-label={open ? `${full}, full size` : undefined}
+        tabIndex={open ? -1 : undefined}
+        onMouseDown={open ? (event) => event.stopPropagation() : undefined}
+        onKeyDown={onKeyDown}
+      >
+        {open && (
+          <header>
+            <h2>{full}</h2>
+            <span className="grow" />
+            <button className="icon-btn" aria-label="Back to the pane" title="Back to the pane (Esc)" onClick={onClose}>
+              <X />
+            </button>
+          </header>
+        )}
+        {children}
       </div>
     </div>
   );
@@ -147,9 +196,11 @@ interface VariablesPaneProps {
 
 export function VariablesPane({ state, tabs, onHide }: VariablesPaneProps) {
   const { kernel, variables } = state.runtime;
-  // The pane goes on where it was: the last drawing tells the variable, the page and the order.
+  // The pane goes on where it was: the last drawing tells the variable, the page, the order and the filter.
   const [ask, setAsk] = useState<Ask | null>(() => (state.drawing === null ? null : askOf(state.drawing)));
+  const [full, setFull] = useState(false);
   const empty = emptyLine(kernel, variables.length);
+  const shownFull = full && ask !== null ? ask.name : null;
   return (
     <section className="vars" aria-label="Variables">
       <div className="vars-head">
@@ -188,7 +239,17 @@ export function VariablesPane({ state, tabs, onHide }: VariablesPaneProps) {
               </li>
             ))}
           </ul>
-          <Detail state={state} ask={ask} onAsk={setAsk} />
+          {shownFull !== null && (
+            <p className="vars-line vars-elsewhere" role="status">
+              {shownFull} is shown full size.{" "}
+              <button className="btn btn--sm btn--ghost" onClick={() => setFull(false)}>
+                Back to the pane
+              </button>
+            </p>
+          )}
+          <Holder full={shownFull} onClose={() => setFull(false)}>
+            <Detail state={state} ask={ask} full={shownFull !== null} onAsk={setAsk} onFull={setFull} />
+          </Holder>
         </div>
       )}
     </section>

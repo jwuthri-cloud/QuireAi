@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field, TypeAdapter
 
 from .doc.model import Cell
 from .doc.ops import CellDelete, CellInsert, CellKindSet, CellMeta, CellMove, CellSource, Op, OutClear
+from .table_protocol import ColumnFilter, FrameTable, VarsSummary, VarsSummaryMessage
 
 PermissionMode = Literal["read", "ask", "auto"]
 TurnStatus = Literal["queued", "running", "done", "error", "interrupted"]
@@ -390,7 +391,8 @@ class ArmsMessage(BaseModel):
 class VarsViewMessage(BaseModel):
     """Draw one kernel variable for the Variables pane. The answer is a `vars.view`, to this connection only.
 
-    A frame is read one page of rows and one window of columns at a time, and the kernel sorts it."""
+    A frame is read one page of rows and one window of columns at a time, and the kernel filters and
+    sorts it (see table_protocol)."""
 
     t: Literal["vars.view"] = "vars.view"
     id: int = Field(ge=0)  # the page's number for this request: echoed in the answer
@@ -400,6 +402,8 @@ class VarsViewMessage(BaseModel):
     offset: int = Field(default=0, ge=0)  # the first column on show
     sort: str | None = Field(default=None, max_length=500)  # the name of the column a frame is sorted by
     descending: bool = False
+    filters: list[ColumnFilter] = Field(default_factory=list, max_length=20)  # a frame: all must hold
+    search: str = Field(default="", max_length=200)  # a frame: text to find in any column, any case
 
 
 class CompleteRequest(BaseModel):
@@ -515,6 +519,7 @@ ClientMessage = Annotated[
     | CheckpointMessage
     | ArmsMessage
     | VarsViewMessage
+    | VarsSummaryMessage
     | WidgetMessage
     | CompleteRequest
     | InspectRequest
@@ -615,9 +620,10 @@ class ContextMessage(BaseModel):
 
 
 class VarsView(BaseModel):
-    """One variable, drawn for the page that asked. `text` has ANSI colour codes: the 16 standard colours.
+    """One variable, for the page that asked. A frame comes as a `table` of cells; any other variable is
+    drawn as `text`, with ANSI colour codes: the 16 standard colours.
 
-    `page`, `pages`, `offset` and `sort` say what the drawing shows: the kernel moves them into range."""
+    `page`, `pages` and `offset` say what is shown: the kernel moves them into range."""
 
     t: Literal["vars.view"] = "vars.view"
     id: int  # of the request this answers
@@ -627,11 +633,9 @@ class VarsView(BaseModel):
     page: int = 0
     pages: int = 1
     offset: int = 0  # the first column on show
-    shown: int = 0  # how many columns of a frame or an array fit the width
+    shown: int = 0  # how many columns of a frame or an array are on show
     column_count: int = 0
-    sortable: list[str] = Field(default_factory=list)  # the column names of a frame
-    sort: str | None = None
-    descending: bool = False
+    table: FrameTable | None = None  # a pandas or polars frame, or a pandas Series
 
 
 class Completion(BaseModel):
@@ -746,6 +750,7 @@ ServerMessage = (
     | ToolMessage
     | ContextMessage
     | VarsView
+    | VarsSummary
     | WidgetOpen
     | WidgetUpdate
     | WidgetCustom

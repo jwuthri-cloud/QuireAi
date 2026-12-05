@@ -325,14 +325,18 @@ def inspect(name, rows=5, namespace=None):
 
 # ---------------------------------------------------------------- view
 #
-# One page of a variable as plain data, for the Variables pane: the server draws it (see
-# quire.kernel.variable_view). Only a page of rows and a window of columns is read from the object, and
-# a sort orders one column, not the frame: a large frame costs little. Every value and every name is
-# cut to a fixed length.
+# One page of a variable as plain data, for the Variables pane. A frame is filtered, sorted and summarised
+# by the frame viewer's module (quire.kernel.table_helper, installed next to this one as TABLE_MODULE),
+# and the page shows it as a grid. Other values are drawn as text by the server (see
+# quire.kernel.variable_view). Only a page of rows and a window of columns is read from the object.
+# Requests arrive as one JSON string: names and filter values are data, never code.
 
+TABLE_MODULE = "_quire_table"
 _VIEW_COLUMNS = 40  # columns of cells sent with one page: more than a wide pane shows
-_SORT_NAMES = 200  # column names sent for the "sort by" control
-_NAME_LENGTH = 80  # characters of a column name or a dtype that are sent: a frame is sorted by that part
+
+
+def _table():
+    return _sys.modules[TABLE_MODULE]
 
 
 def _pages(total, page, size):
@@ -346,59 +350,9 @@ def _is_series(value):
     return _module_root(value) == "pandas" and type(value).__name__ == "Series"
 
 
-def _sorted_rows(frame, position, descending, start, stop):
-    """The positions of the rows of one page when the frame is ordered by one of its columns."""
-    if _module_root(frame) == "pandas":
-        keys = frame.iloc[:, position].reset_index(drop=True)
-        return keys.sort_values(ascending=not descending, kind="stable").index[start:stop].tolist()
-    order = frame.to_series(position).arg_sort(descending=bool(descending))
-    return order.slice(start, stop - start).to_list()
-
-
-def _frame_view(value, page, size, offset, sort, descending):
-    """A page of a pandas or polars frame. A pandas Series is shown as a frame of one column."""
-    frame = value.to_frame() if _is_series(value) else value  # no copy: a column over the same values
-    rows = int(frame.shape[0])
-    offset = max(int(offset), 0)
-    pairs, total = _columns(frame, max(_SORT_NAMES, offset + _VIEW_COLUMNS))
-    pairs = [(name[:_NAME_LENGTH], dtype[:_NAME_LENGTH]) for name, dtype in pairs]
-    names = [name for name, _ in pairs]
-    offset = min(offset, max(total - 1, 0))
-    window = pairs[offset : offset + _VIEW_COLUMNS]
-    page, pages, start, stop = _pages(rows, page, size)
-    shown = {
-        "view": "frame",
-        "rows": rows,
-        "column_count": total,
-        "page": page,
-        "pages": pages,
-        "first": start,
-        "offset": offset,
-        "columns": [{"name": name, "dtype": dtype} for name, dtype in window],
-        "sortable": names[:_SORT_NAMES],
-        "sort": None,
-        "descending": bool(descending),
-    }
-    order = None  # the row positions of the page, when the frame is sorted
-    if sort is not None and rows:
-        try:
-            order = _sorted_rows(frame, names.index(sort), descending, start, stop)
-            shown["sort"] = sort
-        except Exception as error:  # no such column, or values that cannot be ordered
-            shown["note"] = f"not sorted by {sort}: {type(error).__name__}"
-    if _module_root(frame) == "pandas":
-        part = frame.iloc[slice(start, stop) if order is None else order, offset : offset + len(window)]
-        named = ", ".join(str(name) for name in frame.index.names if name is not None)
-        shown["index_name"] = named[:_NAME_LENGTH] or None
-        shown["index"] = [_cell(label) for label in part.index.tolist()]
-        columns = [part.iloc[:, position].tolist() for position in range(len(window))]
-    else:
-        part = frame.slice(start, stop - start) if order is None else frame[order]
-        shown["index_name"] = None
-        shown["index"] = list(range(start, stop)) if order is None else order
-        columns = [part.to_series(offset + position).to_list() for position in range(len(window))]
-    shown["cells"] = [[_cell(column[row]) for column in columns] for row in range(len(shown["index"]))]
-    return shown
+def _is_table(value):
+    """A pandas or polars DataFrame, or a pandas Series: the frame viewer filters and sorts these."""
+    return _is_series(value) or (_columns(value, 1)[0] is not None and not _is_lazy(value))
 
 
 def _listed(part):
@@ -417,7 +371,6 @@ def _array_view(value, page, size, offset):
     shown = _array_stats(value)
     shown.update(view="array", rows=rows, column_count=total, page=page, pages=pages, first=start)
     shown.update(offset=offset, index_name=None, index=list(range(start, stop)))
-    shown.update(sortable=[], sort=None, descending=False)
     if len(shape) > 1:
         lead = (0,) * (len(shape) - 2)
         values = _listed(value[(*lead, slice(start, stop), slice(offset, end))])
@@ -452,29 +405,52 @@ def _items_view(value, page, size):
     }
 
 
-def view(name, page=0, size=50, offset=0, sort=None, descending=False, namespace=None):
-    """One page of a variable, as data to draw: rows of a frame, a corner of an array, items of a container.
+def view(request, namespace=None):
+    """One page of a variable, as data to show: rows of a frame, a corner of an array, items of a container.
 
-    `offset` is the first column sent and `sort` names the column a frame is ordered by. Any other
-    variable comes back as `inspect()` describes it.
+    `request` is JSON: the variable's `name`, `page`, `size` (rows on a page), `offset` (the first column
+    sent) and, for a frame only, `sort`, `descending`, `filters`, `search` and `seconds` (the time limit).
+    Any other variable comes back as `inspect()` describes it.
     """
-    namespace = _namespace(namespace)
+    asked = _json.loads(request)
+    name, namespace = asked["name"], _namespace(namespace)
     if name not in namespace:
         return _json.dumps({"error": f"no variable named {name!r}"})
     value = namespace[name]
     shown = _describe(name, value)
     try:
-        if _is_series(value) or (_columns(value, 1)[0] is not None and not _is_lazy(value)):
-            shown.update(_frame_view(value, page, size, offset, sort, descending))
+        if _is_table(value):
+            shown.update(_table().page(value, asked))
         elif _is_array_like(value) and shown["shape"] is not None:
-            shown.update(_array_view(value, page, size, offset))
+            shown.update(_array_view(value, asked["page"], asked["size"], asked["offset"]))
         elif isinstance(value, (dict, list, tuple, set, frozenset)):
-            shown.update(_items_view(value, page, size))
+            shown.update(_items_view(value, asked["page"], asked["size"]))
         else:
             return inspect(name, namespace=namespace)
     except Exception as error:
         shown["note"] = f"the view stopped: {type(error).__name__}: {str(error)[:200]}"
     return _json.dumps(shown)
+
+
+def summary(request, namespace=None):
+    """A summary of one column of a frame, on the rows its filter keeps (see table_helper.summary).
+
+    `request` is JSON: `name`, `column`, `filters`, `search` and `seconds`.
+    """
+    asked = _json.loads(request)
+    name, namespace = asked["name"], _namespace(namespace)
+    if name not in namespace:
+        return _json.dumps({"error": f"no variable named {name!r}"})
+    value = namespace[name]
+    if not _is_table(value):
+        return _json.dumps({"problem": f"{name} is not a pandas or polars DataFrame or a pandas Series."})
+    table = _table()
+    try:
+        return _json.dumps({"summary": table.summary(value, asked)})
+    except table.Problem as problem:
+        return _json.dumps({"problem": str(problem)})
+    except Exception as error:
+        return _json.dumps({"problem": f"The summary failed: {type(error).__name__}: {str(error)[:200]}"})
 
 
 def scratch(code):

@@ -27,7 +27,7 @@ from typing import Any, Literal
 from jupyter_client import AsyncKernelManager
 
 from .interpreter import Interpreter, InterpreterSpecs, require_ipykernel
-from .kernel_helper import ARM_KEY, COLUMNS_KEY
+from .kernel_helper import ARM_KEY, COLUMNS_KEY, TABLE_MODULE
 from .widgets import WidgetStore
 
 KernelState = Literal["starting", "idle", "busy", "dead"]
@@ -40,8 +40,12 @@ NO_DEBUGGER = "this kernel has no debugger (it needs ipykernel 6 or later, with 
 _LENT_PACKAGES = ("rich", "markdown_it", "mdurl")  # pygments, the other one rich needs, comes with IPython
 HELPER_MODULE = "_quire_helper"
 _HELPER_SOURCE = (Path(__file__).parent / "kernel_helper.py").read_text()
+_TABLE_SOURCE = (Path(__file__).parent / "table_helper.py").read_text()  # the helper calls it for frames
 _INSTALL_HELPER = (
     "import sys as _s, types as _t\n"
+    f"_m = _t.ModuleType({TABLE_MODULE!r})\n"
+    f"exec(compile({_TABLE_SOURCE!r}, {TABLE_MODULE!r}, 'exec'), _m.__dict__)\n"
+    f"_s.modules[{TABLE_MODULE!r}] = _m\n"
     f"_m = _t.ModuleType({HELPER_MODULE!r})\n"
     f"exec(compile({_HELPER_SOURCE!r}, {HELPER_MODULE!r}, 'exec'), _m.__dict__)\n"
     f"_s.modules[{HELPER_MODULE!r}] = _m\n"

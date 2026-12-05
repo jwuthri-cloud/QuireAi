@@ -3,6 +3,8 @@
  * Change both sides together.
  */
 
+import type { ColumnFilter, FrameTable, VarsSummary, VarsSummaryRequest } from "./table";
+
 // ---------------------------------------------------------------- document
 
 export type CellKind = "code" | "markdown" | "raw" | "agent";
@@ -415,6 +417,7 @@ export type ClientMessage =
   | { t: "checkpoint"; turn: string; action: "keep" | "undo"; cells: string[] | null; force: boolean }
   | { t: "arms"; action: "stop" | "keep" | "discard"; group: string; arm: string | null }
   | VarsViewRequest
+  | VarsSummaryRequest
   /** A state change comes back to every page as a `widget.update` whose `echo` is this `id`. */
   | { t: "widget.msg"; id: string; comm: string; data: WidgetData; buffers: string[] }
   /** Run one code cell under the debugger. With no breakpoint anywhere, it pauses on the cell's first line. */
@@ -457,6 +460,10 @@ export interface VarsViewRequest {
   /** The name of the column a frame is sorted by. */
   sort: string | null;
   descending: boolean;
+  /** A frame: the conditions on its columns, which must all hold. */
+  filters: ColumnFilter[];
+  /** A frame: text to find in any column, in any case. */
+  search: string;
 }
 
 // ---------------------------------------------------------------- server -> browser
@@ -494,7 +501,8 @@ export interface RejectMessage {
   cells: Cell[];
 }
 
-/** One variable, drawn by the server for this page. `page`, `pages`, `offset` and `sort` say what it shows. */
+/** One variable, for this page: a frame as a `table` of cells, anything else drawn by the server as
+ * `text`. `page`, `pages` and `offset` say what it shows. */
 export interface VarsView {
   t: "vars.view";
   /** Of the request this answers. */
@@ -507,13 +515,11 @@ export interface VarsView {
   page: number;
   pages: number;
   offset: number;
-  /** How many columns of a frame or an array fit the width. */
+  /** How many columns of a frame or an array are on show. */
   shown: number;
   column_count: number;
-  /** The column names of a frame. */
-  sortable: string[];
-  sort: string | null;
-  descending: boolean;
+  /** A pandas or polars frame, or a pandas Series. */
+  table: FrameTable | null;
 }
 
 export interface Completion {
@@ -557,6 +563,7 @@ export type ServerMessage =
   | { t: "agent.tool"; turn: string; call: ToolCall }
   | { t: "context.report"; report: ContextReport }
   | VarsView
+  | VarsSummary
   | WidgetNews
   | DebugAnswer
   | { t: "error"; message: string }

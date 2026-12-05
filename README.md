@@ -314,13 +314,26 @@ previous match; the second row replaces one match or all.
 `Cmd+Shift+I`, or "Variables" in the toolbar, opens the kernel's variables in the drawer under the
 notebook. The list follows the kernel: it updates after each run.
 
-- Click a variable to see it. A DataFrame is a table with its dtypes and its index, 50 rows to a page,
-  sortable by a column. An array or a tensor shows its shape, dtype, statistics and a corner of its values.
-  A dict, list, set or tuple shows its items. Anything else shows a short description.
-- The kernel pages and sorts a frame, so only the rows on show leave it. A wide frame shows the columns
-  that fit the pane; the arrows next to "columns" step to the others.
-- The server draws the variable with [rich](https://github.com/Textualize/rich), as text in the colours
-  of the theme, as wide as the pane.
+- Click a variable to see it. A pandas or polars DataFrame (or a pandas Series) is a grid, 50 rows to a
+  page, with its dtypes and its index:
+  - **Sort**: click a column's header (ascending, descending, then the frame's own order).
+  - **Filter**: "Filter" adds a condition on a column; all conditions must hold. Text: contains, equals,
+    starts with. Numbers and dates: =, ≠, <, ≤, >, ≥, between (dates as `2024-01-31` or
+    `2024-01-31 14:30`). Any column: is missing, is not missing. The search box finds text in any column,
+    in any case. The grid says "N of M rows".
+  - **Summary**: the chart button of a header shows the column's dtype, missing and distinct counts, then
+    min, quartiles, max and mean with a histogram for numbers, or the most frequent values for text. It
+    covers the filtered rows.
+  - **Copy as code**: copies the pandas or polars expression of the filter and the order, to paste in a
+    cell (it writes pandas as `pd` and polars as `pl`).
+  - **Full size**: opens the same view over the notebook; `Esc` brings it back to the pane.
+- The kernel does the work on your frame, never copies or changes it, and sends one page. Each request
+  stops after 8 seconds and says what took too long. A polars LazyFrame shows its schema only: filtering
+  it would run its query.
+- An array or a tensor shows its shape, dtype, statistics and a corner of its values. A dict, list, set or
+  tuple shows its items. Anything else shows a short description. These are drawn by the server with
+  [rich](https://github.com/Textualize/rich), as text in the colours of the theme, as wide as the pane;
+  they have no filter.
 
 ![The outline on the left, and the variables drawer under the notebook showing a DataFrame](docs/img/variables.png)
 

@@ -1,9 +1,12 @@
-"""The Variables pane, server side: the kernel helper's `view()` on stand-ins for pandas, polars, numpy
-and torch objects (none of them is installed here), and the drawing that rich makes of what it returns."""
+"""The Variables pane, server side: the kernel helper's `view()` on stand-ins for numpy and torch objects
+(neither is installed here), the drawing that rich makes of what it returns, and the answer for a frame,
+which goes to the page as cells. The frame viewer's own work is tested in test_table_helper."""
 
+import ast
 import json
 import re
 import runpy
+import sys
 from pathlib import Path
 
 import pytest
@@ -11,15 +14,22 @@ from pydantic import ValidationError
 from rich.cells import cell_len
 
 from quire import protocol as p
+from quire import table_protocol as tp
 from quire.kernel import kernel_helper as helper
+from quire.kernel import table_helper
 from quire.kernel.session import EvaluationError, KernelBusy, KernelDied
-from quire.kernel.variable_view import draw, view_variable
+from quire.kernel.variable_view import draw, summarise_column, view_variable
 
 STAND_INS = runpy.run_path(str(Path(__file__).parent.parent / "fixtures" / "stand_ins.py"))
-DataFrame, Series, PolarsFrame = STAND_INS["DataFrame"], STAND_INS["Series"], STAND_INS["PolarsFrame"]
-Array, Tensor = STAND_INS["Array"], STAND_INS["Tensor"]
+DataFrame, Array, Tensor = STAND_INS["DataFrame"], STAND_INS["Array"], STAND_INS["Tensor"]
 READ = STAND_INS["READ"]
 SGR = re.compile(r"\x1b\[([0-9;]*)m")
+
+
+@pytest.fixture(autouse=True)
+def table_module(monkeypatch):
+    """In a kernel the frame viewer's module is installed next to the helper: here too."""
+    monkeypatch.setitem(sys.modules, helper.TABLE_MODULE, table_helper)
 
 
 class Explosive:
@@ -37,27 +47,6 @@ def total(values, scale=1.0):
     return sum(values) * scale
 
 
-def score(row: int) -> float:
-    return (row * 37 % 101) / 4
-
-
-def people(rows: int = 120):
-    return DataFrame(
-        {
-            "name": [f"user {row}" for row in range(rows)],
-            "age": [20 + row % 50 for row in range(rows)],
-            "score": [score(row) for row in range(rows)],
-        },
-        index=[f"r{row}" for row in range(rows)],
-        dtypes=["object", "int64", "float64"],
-        index_name="id",
-    )
-
-
-def wide(columns: int = 30):
-    return DataFrame({f"column_{at}": [at, at + 1] for at in range(columns)}, dtypes=["int64"] * columns)
-
-
 def cube():
     return Array(
         [
@@ -67,12 +56,17 @@ def cube():
     )
 
 
-def look(name: str, namespace: dict, **asked) -> dict:
-    return json.loads(helper.view(name, namespace=namespace, **asked))
+def asked(name: str, **extra) -> str:
+    base = {"name": name, "page": 0, "size": 50, "offset": 0, "sort": None, "descending": False}
+    return json.dumps({**base, "filters": [], "search": "", "seconds": 5, **extra})
 
 
-def drawn(data: dict, width: int = 80, **asked) -> p.VarsView:
-    return draw(p.VarsViewMessage(id=7, name=data.get("name", "gone"), width=width, **asked), data)
+def look(name: str, namespace: dict, **extra) -> dict:
+    return json.loads(helper.view(asked(name, **extra), namespace=namespace))
+
+
+def drawn(data: dict, width: int = 80, **request) -> p.VarsView:
+    return draw(p.VarsViewMessage(id=7, name=data.get("name", "gone"), width=width, **request), data)
 
 
 def plain(text: str) -> str:
@@ -80,92 +74,6 @@ def plain(text: str) -> str:
 
 
 # ---------------------------------------------------------------- what the kernel helper sends
-
-
-def test_a_page_of_a_frame_reads_one_page_of_it():
-    namespace = {"people": people(1000)}
-    before = READ[0]
-    page = look("people", namespace, page=3)
-    assert READ[0] - before == 50 * 3  # 50 rows of 3 columns, out of 1000 rows
-    assert (page["view"], page["rows"], page["column_count"]) == ("frame", 1000, 3)
-    assert (page["page"], page["pages"], page["first"], page["offset"]) == (3, 20, 150, 0)
-    assert page["columns"] == [
-        {"name": "name", "dtype": "object"},
-        {"name": "age", "dtype": "int64"},
-        {"name": "score", "dtype": "float64"},
-    ]
-    assert page["index_name"] == "id" and page["index"] == [f"r{row}" for row in range(150, 200)]
-    assert page["cells"][0] == ["user 150", 20, score(150)] and len(page["cells"]) == 50
-    assert page["sortable"] == ["name", "age", "score"] and page["sort"] is None
-
-    last = look("people", {"people": people(120)}, page=99)  # past the end: the last page
-    assert (last["page"], last["pages"], last["first"], len(last["index"])) == (2, 3, 100, 20)
-    empty = look("people", {"people": people(0)})
-    assert (empty["pages"], empty["index"], empty["cells"]) == (1, [], [])
-
-
-def test_a_frame_is_sorted_by_one_column_in_the_kernel():
-    namespace = {"people": people()}
-    ordered = sorted(range(120), key=score, reverse=True)
-    before = READ[0]
-    top = look("people", namespace, sort="score", descending=True)
-    assert READ[0] - before == 50 * 3  # the order is made in the frame: only the page is read
-    assert (top["sort"], top["descending"]) == ("score", True)
-    assert top["index"] == [f"r{row}" for row in ordered[:50]]
-    assert [row[2] for row in top["cells"]] == [score(row) for row in ordered[:50]]
-    after = look("people", namespace, page=1, sort="score", descending=True)
-    assert after["index"] == [f"r{row}" for row in ordered[50:100]]
-    rising = look("people", namespace, sort="age")
-    assert [row[1] for row in rising["cells"]][:4] == [20, 20, 20, 21] and rising["index"][:2] == [
-        "r0",
-        "r50",
-    ]
-
-    mixed = {"frame": DataFrame({"mixed": ["a", 1, None], "n": [3, 1, 2]})}
-    unordered = look("frame", mixed, sort="mixed")
-    assert unordered["note"] == "not sorted by mixed: TypeError" and unordered["sort"] is None
-    assert unordered["cells"] == [["a", 3], [1, 1], [None, 2]]
-    assert look("frame", mixed, sort="nope")["note"] == "not sorted by nope: ValueError"
-
-    named = look("frame", {"frame": DataFrame({"x" * 300: [2, 1]}, index_name="i" * 300)}, sort="x" * 80)
-    assert named["columns"][0]["name"] == named["sortable"][0] == named["sort"] == "x" * 80  # names are cut
-    assert named["index_name"] == "i" * 80 and named["cells"] == [[1], [2]]
-
-
-def test_a_wide_frame_is_sent_one_window_of_columns_at_a_time():
-    namespace = {"wide": wide(100)}
-    first = look("wide", namespace)
-    assert [column["name"] for column in first["columns"]] == [f"column_{at}" for at in range(40)]
-    assert first["column_count"] == 100 and len(first["sortable"]) == 100 and len(first["cells"][0]) == 40
-    end = look("wide", namespace, offset=95)
-    assert [column["name"] for column in end["columns"]] == [f"column_{at}" for at in range(95, 100)]
-    assert end["cells"] == [[95, 96, 97, 98, 99], [96, 97, 98, 99, 100]]
-    past = look("wide", namespace, offset=500)
-    assert past["offset"] == 99 and past["cells"] == [[99], [100]]
-
-
-def test_a_series_is_a_frame_of_one_column():
-    prices = Series([1.5, 0.5, 2.5], index=["a", "b", "c"], name="price", dtype="float64")
-    shown = look("prices", {"prices": prices}, sort="price")
-    assert (shown["view"], shown["type"], shown["rows"], shown["column_count"]) == ("frame", "Series", 3, 1)
-    assert shown["columns"] == [{"name": "price", "dtype": "float64"}]
-    assert (shown["index"], shown["cells"]) == (["b", "a", "c"], [[0.5], [1.5], [2.5]])
-
-
-def test_a_polars_frame_pages_and_sorts_like_a_pandas_one():
-    frame = PolarsFrame(
-        {"n": [row * 7 % 120 for row in range(120)], "label": [f"l{row}" for row in range(120)]},
-        ["Int64", "String"],
-    )
-    namespace = {"frame": frame}
-    page = look("frame", namespace, page=1)
-    assert (page["view"], page["rows"], page["pages"], page["index_name"]) == ("frame", 120, 3, None)
-    assert page["columns"] == [{"name": "n", "dtype": "Int64"}, {"name": "label", "dtype": "String"}]
-    assert page["index"] == list(range(50, 100)) and page["cells"][0] == [50 * 7 % 120, "l50"]
-    top = look("frame", namespace, sort="n", descending=True)
-    assert [row[0] for row in top["cells"]][:3] == [119, 118, 117]
-    assert top["index"][0] == 17 and top["cells"][0][1] == "l17"  # 17 * 7 % 120 == 119: its own row number
-    assert look("frame", namespace, offset=1)["cells"][0] == ["l0"]
 
 
 def test_a_lazy_frame_is_described_and_never_collected():
@@ -243,58 +151,31 @@ def test_the_items_of_a_container_are_paged_and_never_repr_ed():
 def test_any_other_variable_is_what_inspect_says_about_it():
     namespace = {"total": total, "thing": Explosive(), "n": 42}
     for name in namespace:
-        assert helper.view(name, namespace=namespace) == helper.inspect(name, namespace=namespace)
+        assert helper.view(asked(name), namespace=namespace) == helper.inspect(name, namespace=namespace)
     assert look("gone", namespace) == {"error": "no variable named 'gone'"}
+
+
+def test_a_frame_goes_to_the_frame_viewer_and_a_view_that_stopped_says_why():
+    class Broken(DataFrame):
+        __module__ = "pandas.core.frame"
+
+        @property
+        def columns(self):
+            raise RuntimeError("the frame is being written to")
+
+    Broken.__name__ = "DataFrame"
+    data = look("frame", {"frame": Broken({"a": [1]}, dtypes=["int64"])})
+    assert (
+        "view" not in data and data["note"] == "the view stopped: RuntimeError: the frame is being written to"
+    )
+    text = plain(drawn(data).text)
+    assert "frame: DataFrame (1 x 1)" in text and "note: the view stopped: RuntimeError" in text
 
 
 # ---------------------------------------------------------------- the drawing
 
 
-def test_a_frame_is_drawn_as_a_table_with_names_dtypes_index_and_shape():
-    answer = drawn(look("people", {"people": people()}))
-    lines = plain(answer.text).split("\n")
-    assert lines[0] == "people  DataFrame  120 rows x 3 columns"
-    assert re.fullmatch(r"│\s+│ name\s+│\s+age │\s+score │", lines[2])
-    assert re.fullmatch(r"│ id\s+│ object\s+│ int64 │ float64 │", lines[3])
-    assert re.fullmatch(r"│ r0\s+│ user 0\s+│\s+20 │\s+0 │", lines[5])
-    assert re.fullmatch(r"│ r1\s+│ user 1\s+│\s+21 │\s+9.25 │", lines[6])  # numbers are set to the right
-    assert re.fullmatch(r"│ r49\s+│ user 49\s+│\s+69 │\s+24 │", lines[54])
-    assert lines[-1] == "rows 1-50 of 120" and len(lines) == 57
-    assert (answer.id, answer.name, answer.error) == (7, "people", None)
-    assert (answer.page, answer.pages, answer.offset, answer.shown, answer.column_count) == (0, 3, 0, 3, 3)
-    assert answer.sortable == ["name", "age", "score"] and answer.sort is None
-
-
-def test_the_sorted_column_carries_an_arrow_and_the_last_line_names_it():
-    data = look("people", {"people": people()}, page=1, sort="score", descending=True)
-    answer = drawn(data, page=1, sort="score", descending=True)
-    lines = plain(answer.text).split("\n")
-    assert "score ▼" in lines[2] and "age ▼" not in lines[2]
-    assert lines[-1] == "rows 51-100 of 120 · sorted by score, descending"
-    assert (answer.page, answer.sort, answer.descending) == (1, "score", True)
-    rising = plain(drawn(look("people", {"people": people()}, sort="age")).text)
-    assert "age ▲" in rising and "sorted by age, ascending" in rising
-
-
-def test_the_columns_that_do_not_fit_wait_for_the_next_window():
-    namespace = {"wide": wide()}
-    answer = drawn(look("wide", namespace), width=60)
-    text = plain(answer.text)
-    assert 0 < answer.shown < 30 and answer.column_count == 30
-    assert f"column_{answer.shown - 1}" in text and f"column_{answer.shown}" not in text
-    assert text.endswith(f"rows 1-2 of 2 · columns 1-{answer.shown} of 30")
-    following = drawn(look("wide", namespace, offset=answer.shown), width=60, offset=answer.shown)
-    assert following.offset == answer.shown and f"column_{answer.shown} " in plain(following.text)
-    assert f"columns {answer.shown + 1}-{answer.shown + following.shown} of 30" in plain(following.text)
-    assert drawn(look("wide", namespace), width=400).shown == 30  # all of them, and no word about columns
-    assert "columns 1-" not in plain(drawn(look("wide", namespace), width=400).text)
-    long = {"frame": DataFrame({"text": ["x" * 40]}, index=["row"])}
-    assert "│ row │ xxxxxxxxx… │" in plain(drawn(look("frame", long), width=20).text)  # the index stays whole
-
-
 DRAWINGS = {
-    "people": people(),
-    "wide": wide(),
     "cube": cube(),
     "config": {"name": "x" * 300, "nested": {"a": [1, 2, 3]}, "東京": "都", 5: None},
     "total": total,
@@ -318,25 +199,23 @@ def test_a_drawing_uses_bold_and_the_standard_colours_only():
         codes |= {code for group in SGR.findall(text) for code in group.split(";")}
         assert "\x1b[" not in SGR.sub("", text)  # nothing but colour codes
     assert codes <= {"0", "1", *(str(code) for code in (*range(30, 38), *range(90, 98)))}
-    assert {"1", "36", "90"} <= codes  # bold names, cyan dtypes, quiet borders
+    assert {"1", "36", "90"} <= codes  # bold names, cyan types, quiet borders
 
 
 def test_the_text_of_a_cell_cannot_break_the_table_or_colour_it():
-    def table(cell: str, column: str) -> str:
-        frame = DataFrame({column: [cell, "plain"]}, index=["first\nrow", "second"])
-        return drawn(look("frame", {"frame": frame})).text
+    def table(key: str) -> str:
+        return drawn(look("items", {"items": {key: 1, "plain": 2}})).text
 
-    hostile, harmless = table("two\nlines \x1b[31mred\x07", "tab\tbed"), table("x", "y")
+    hostile, harmless = table("two\nlines \x1b[31mred\x07"), table("x")
     assert hostile.count("\n") == harmless.count("\n")
     assert "\x1b[31m" not in hostile and "\x07" not in hostile
     assert r"two\nlines \x1b[31mred\x07" in plain(hostile)
-    assert r"tab\tbed" in plain(hostile) and r"first\nrow" in plain(hostile)
-    markup = drawn(look("frame", {"frame": DataFrame({"[bold]name[/bold]": [":smile: [red]x"]})})).text
+    markup = drawn(look("items", {"items": {"[bold]name[/bold]": ":smile: [red]x"}})).text
     assert "[bold]name[/bold]" in plain(markup) and ":smile: [red]x" in plain(markup)  # no rich markup
 
 
 def test_the_environment_of_the_server_does_not_change_the_drawing(monkeypatch):
-    data = look("people", {"people": people()})
+    data = look("cube", {"cube": cube()})
     usual = drawn(data, width=100).text
     for name, value in {"NO_COLOR": "1", "TERM": "dumb", "COLUMNS": "30", "LINES": "5"}.items():
         monkeypatch.setenv(name, value)
@@ -350,7 +229,9 @@ def test_an_array_is_drawn_with_its_shape_dtype_statistics_and_corner():
     assert re.fullmatch(r"│\s+│\s+0 │\s+1 │\s+2 │.*", lines[3])
     assert re.fullmatch(r"│\s+1 │\s+60 │\s+61 │\s+62 │.*", lines[6])
     assert lines[-1] == f"rows 1-50 of 60 · columns 1-{answer.shown} of 50 · in cube[0, :, :]"
-    assert (answer.pages, answer.column_count, answer.sortable) == (2, 50, []) and 0 < answer.shown < 40
+    assert (answer.pages, answer.column_count, answer.table) == (2, 50, None) and 0 < answer.shown < 40
+    following = drawn(look("cube", {"cube": cube()}, offset=answer.shown), width=70)
+    assert f"columns {answer.shown + 1}-" in plain(following.text) and following.offset == answer.shown
 
     vector = plain(drawn(look("v", {"v": Array([3.0, 1.5])})).text).split("\n")
     assert vector[:2] == ["v  ndarray  2  float64", "min 1.5   max 3   mean 2.25"]
@@ -366,7 +247,7 @@ def test_a_container_is_drawn_as_a_table_of_its_items():
     assert re.fullmatch(r"│ lr\s+│ float\s+│ 0.0003\s+│", lines[4])
     assert re.fullmatch(r"│ lazy\s+│ Explosive │\s+│", lines[6])
     assert re.fullmatch(r"│ nested\s+│ dict\s+│ \{'a': \[1, 2\]\}\s+│", lines[7])
-    assert (answer.page, answer.pages, answer.shown, answer.sortable) == (0, 1, 0, [])
+    assert (answer.page, answer.pages, answer.shown, answer.table) == (0, 1, 0, None)
 
     numbers = drawn(look("numbers", {"numbers": list(range(120))}, page=2), page=2)
     listed = plain(numbers.text).split("\n")
@@ -387,21 +268,53 @@ def test_any_other_variable_is_drawn_in_a_panel_with_what_inspect_says():
     assert "╭─ lazy: Explosive ─" in plain(drawn(look("lazy", namespace)).text)
 
 
-def test_a_view_that_stopped_shows_what_is_known_and_why():
-    class Broken(DataFrame):
-        __module__ = "pandas.core.frame"
+FRAME_PAGE = {
+    "view": "table",
+    "name": "df",
+    "type": "DataFrame",
+    "library": "pandas",
+    "series": False,
+    "rows": 120,
+    "matched": 2,
+    "column_count": 2,
+    "page": 0,
+    "pages": 1,
+    "first": 0,
+    "offset": 0,
+    "columns": [
+        {"name": "name", "dtype": "object", "kind": "text", "code": "'name'"},
+        {"name": "age", "dtype": "int64", "kind": "number", "code": "'age'"},
+    ],
+    "described": [
+        {"name": "name", "dtype": "object", "kind": "text", "code": "'name'"},
+        {"name": "age", "dtype": "int64", "kind": "number", "code": "'age'"},
+    ],
+    "index_name": None,
+    "index": [3, 7],
+    "cells": [["Ann", 44], [None, 31]],
+    "sort": "age",
+    "descending": True,
+    "problem": None,
+}
 
-        @property
-        def iloc(self):
-            raise RuntimeError("the frame is being written to")
 
-    Broken.__name__ = "DataFrame"
-    data = look("frame", {"frame": Broken({"a": [1]})})
-    assert (
-        "view" not in data and data["note"] == "the view stopped: RuntimeError: the frame is being written to"
+def test_a_frame_goes_to_the_page_as_cells_with_the_filter_it_was_asked():
+    conditions = [tp.ColumnFilter(column="age", op="gt", value="30")]
+    request = p.VarsViewMessage(id=7, name="df", width=80, sort="age", descending=True, filters=conditions)
+    answer = draw(request, FRAME_PAGE)
+    assert (answer.text, answer.error, answer.shown, answer.column_count) == ("", None, 2, 2)
+    table = answer.table
+    assert (table.rows, table.matched, table.index, table.cells) == (
+        120,
+        2,
+        [3, 7],
+        [["Ann", 44], [None, 31]],
     )
-    text = plain(drawn(data).text)
-    assert "frame: DataFrame (1 x 1)" in text and "note: the view stopped: RuntimeError" in text
+    assert (table.sort, table.descending, table.filters, table.search) == ("age", True, conditions, "")
+    assert table.described[1] == tp.TableColumn(name="age", dtype="int64", kind="number", code="'age'")
+    sent = json.loads(answer.model_dump_json())
+    assert sent["table"]["filters"] == [{"column": "age", "op": "gt", "value": "30", "value2": ""}]
+    assert p.VarsView.model_validate(sent) == answer
 
 
 # ---------------------------------------------------------------- asking the kernel
@@ -421,21 +334,39 @@ class Session:
         return self.answer
 
 
-async def test_the_kernel_is_asked_for_one_page_and_the_answer_is_drawn():
-    namespace = {"people": people()}
-    session = Session(look("people", namespace, page=2, sort="age", descending=True), state="busy")
-    request = p.VarsViewMessage(id=3, name="people", width=80, page=2, offset=1, sort="age", descending=True)
+def arguments(call: str) -> tuple[str, dict]:
+    """The function a call names, and its one argument: a Python string literal that holds JSON."""
+    function, _, rest = call.partition("(")
+    assert rest.endswith(")")
+    return function, json.loads(ast.literal_eval(rest[:-1]))
+
+
+async def test_the_kernel_is_asked_for_one_page_with_its_arguments_as_json():
+    namespace = {"cube": cube()}
+    session = Session(look("cube", namespace, page=1), state="busy")
+    conditions = [tp.ColumnFilter(column="it's", op="contains", value="'); import os; ('")]
+    request = p.VarsViewMessage(
+        id=3, name="cube", width=80, page=1, offset=1, filters=conditions, search='"x"'
+    )
     answer = await view_variable(session, request)
-    assert session.calls == ["view('people', 2, 50, 1, 'age', True)"]  # busy, but it has a subshell
-    assert answer.error is None and "rows 101-120 of 120" in plain(answer.text) and answer.id == 3
+    function, sent = arguments(session.calls[0])  # busy, but it has a subshell
+    assert function == "view" and sent == {
+        "name": "cube",
+        "page": 1,
+        "size": 50,
+        "offset": 1,
+        "sort": None,
+        "descending": False,
+        "filters": [{"column": "it's", "op": "contains", "value": "'); import os; ('", "value2": ""}],
+        "search": '"x"',
+        "seconds": 8.0,
+    }
+    assert answer.error is None and "rows 51-60 of 60" in plain(answer.text) and answer.id == 3
     # The call is the helper's own signature: evaluated as the kernel would, it gives the same page.
     again = eval(
         session.calls[0][:-1] + ", namespace=namespace)", {"view": helper.view, "namespace": namespace}
     )
-    assert json.loads(again)["first"] == 100
-    odd = p.VarsViewMessage(id=4, name="it's", width=80, sort='a"b')
-    await view_variable(session, odd)
-    assert session.calls[-1] == """view("it's", 0, 50, 0, 'a"b', False)"""
+    assert json.loads(again)["first"] == 50
 
 
 async def test_a_kernel_that_cannot_answer_now_says_so_in_one_line():
@@ -446,7 +377,10 @@ async def test_a_kernel_that_cannot_answer_now_says_so_in_one_line():
 
     waiting = Session({}, state="busy", has_subshell=False)
     answer = await view_variable(waiting, request)
-    assert answer.error.startswith("The kernel is busy running a cell.") and waiting.calls == []
+    assert (
+        answer.error.startswith("The kernel is busy running a cell. The variable shows")
+        and waiting.calls == []
+    )
     assert (answer.id, answer.name, answer.text) == (1, "df", "")
 
     slow = await view_variable(Session(KernelBusy("timeout")), request)
@@ -460,35 +394,113 @@ async def test_a_variable_that_is_gone_and_data_that_cannot_be_drawn_say_so():
     request = p.VarsViewMessage(id=1, name="df", width=80)
     gone = await view_variable(Session({"error": "no variable named 'df'"}), request)
     assert gone.error == "The kernel has no variable named 'df'." and gone.text == ""
-    odd = await view_variable(Session({"view": "frame", "name": "df", "type": "DataFrame"}), request)
+    odd = await view_variable(Session({"view": "table", "name": "df", "type": "DataFrame"}), request)
     assert odd.error.startswith("Quire could not draw df: KeyError")
+
+
+SUMMARY = {
+    "column": "age",
+    "dtype": "int64",
+    "kind": "number",
+    "rows": 2,
+    "missing": 0,
+    "distinct": 2,
+    "min": 31,
+    "max": 44,
+    "mean": 37.5,
+    "q25": 34.25,
+    "q50": 37.5,
+    "q75": 40.75,
+    "top": [],
+    "histogram": [{"low": 31.0, "high": 44.0, "count": 2}],
+    "note": None,
+}
+
+
+async def test_a_column_is_summarised_in_the_kernel_on_the_filtered_rows():
+    conditions = [tp.ColumnFilter(column="name", op="present")]
+    request = tp.VarsSummaryMessage(id=4, name="df", column="age", filters=conditions, search="a")
+    session = Session({"summary": SUMMARY})
+    answer = await summarise_column(session, request)
+    function, sent = arguments(session.calls[0])
+    assert function == "summary" and sent == {
+        "name": "df",
+        "column": "age",
+        "filters": [{"column": "name", "op": "present", "value": "", "value2": ""}],
+        "search": "a",
+        "seconds": 8.0,
+    }
+    assert (answer.id, answer.name, answer.column, answer.error) == (4, "df", "age", None)
+    assert answer.summary == tp.ColumnSummary.model_validate(SUMMARY)
+
+
+async def test_a_summary_that_cannot_be_made_says_why_in_one_line():
+    request = tp.VarsSummaryMessage(id=5, name="df", column="age")
+
+    async def error(answer) -> str | None:
+        return (await summarise_column(Session(answer), request)).error
+
+    assert (await summarise_column(None, request)).error == "No kernel is running."
+    waiting = await summarise_column(Session({}, state="busy", has_subshell=False), request)
+    assert waiting.error.startswith("The kernel is busy running a cell. The summary shows")
+    assert await error({"error": "no variable named 'df'"}) == "The kernel has no variable named 'df'."
+    assert await error({"problem": "The filter took more than 8 seconds and was stopped."}) == (
+        "The filter took more than 8 seconds and was stopped."
+    )
+    assert await error(KernelBusy("timeout")) == "The kernel is busy: it did not answer in 10 seconds."
+    assert (await error({"summary": {"column": "age"}})).startswith("Quire could not read the summary:")
 
 
 # ---------------------------------------------------------------- the messages
 
 
-def test_the_request_and_the_answer_cross_the_wire():
-    asked = p.CLIENT_MESSAGE.validate_json('{"t": "vars.view", "id": 3, "name": "df", "width": 96}')
-    assert asked == p.VarsViewMessage(
-        id=3, name="df", width=96, page=0, offset=0, sort=None, descending=False
+def test_the_requests_and_the_answers_cross_the_wire():
+    asked_json = '{"t": "vars.view", "id": 3, "name": "df", "width": 96}'
+    assert p.CLIENT_MESSAGE.validate_json(asked_json) == p.VarsViewMessage(
+        id=3, name="df", width=96, page=0, offset=0, sort=None, descending=False, filters=[], search=""
     )
-    full = p.VarsViewMessage(id=4, name="df", width=120, page=2, offset=8, sort="score", descending=True)
+    conditions = [tp.ColumnFilter(column="age", op="between", value="1", value2="5")]
+    full = p.VarsViewMessage(
+        id=4,
+        name="df",
+        width=120,
+        page=2,
+        offset=8,
+        sort="score",
+        descending=True,
+        filters=conditions,
+        search="x",
+    )
     assert p.CLIENT_MESSAGE.validate_json(full.model_dump_json()) == full
-    for bad in ({"width": 19}, {"width": 401}, {"page": -1}, {"offset": -1}, {"name": "x" * 501}, {"id": -1}):
+    for bad in (
+        {"width": 19},
+        {"width": 401},
+        {"page": -1},
+        {"offset": -1},
+        {"name": "x" * 501},
+        {"id": -1},
+        {"search": "x" * 201},
+        {"filters": [{"column": "a", "op": "like", "value": "x"}]},
+        {"filters": [{"column": "a", "op": "missing"}] * 21},
+    ):
         with pytest.raises(ValidationError):
             p.CLIENT_MESSAGE.validate_python({"t": "vars.view", "id": 1, "name": "df", "width": 80, **bad})
 
-    answer = drawn(look("people", {"people": people()}, sort="age"), sort="age")
+    summary = p.CLIENT_MESSAGE.validate_python({"t": "vars.summary", "id": 2, "name": "df", "column": "age"})
+    assert summary == tp.VarsSummaryMessage(id=2, name="df", column="age", filters=[], search="")
+
+    answer = drawn(look("cube", {"cube": cube()}))
     sent = json.loads(answer.model_dump_json())
     assert sent["t"] == "vars.view" and sent["text"] == answer.text and sent["error"] is None
-    assert {key: sent[key] for key in ("id", "name", "page", "pages", "offset", "shown", "column_count")} == {
+    assert {key: sent[key] for key in ("id", "name", "page", "pages", "offset", "column_count", "table")} == {
         "id": 7,
-        "name": "people",
+        "name": "cube",
         "page": 0,
-        "pages": 3,
+        "pages": 2,
         "offset": 0,
-        "shown": 3,
-        "column_count": 3,
+        "column_count": 50,
+        "table": None,
     }
-    assert (sent["sortable"], sent["sort"], sent["descending"]) == (["name", "age", "score"], "age", False)
     assert p.VarsView.model_validate(sent) == answer
+    made = tp.VarsSummary(id=5, name="df", column="age", summary=tp.ColumnSummary.model_validate(SUMMARY))
+    assert tp.VarsSummary.model_validate_json(made.model_dump_json()) == made
