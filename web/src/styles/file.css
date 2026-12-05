@@ -1,0 +1,139 @@
+/* file.css: the page and the tab of a file that is not a notebook (shell/FilePage.tsx, shell/FileTab.tsx). */
+
+/* ---------- the tab ---------- */
+.tab-icon {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.6;
+}
+/* unsaved edits: a dot after the name */
+.tab-unsaved {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ink-2);
+}
+
+/* ---------- the bar under the tabs: the path, the state, Save ---------- */
+.file-bar {
+  gap: var(--s2);
+}
+.file-path {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: var(--t-sm);
+  color: var(--ink-2);
+}
+.file-size,
+.file-status {
+  flex: none;
+  font-size: var(--t-xs);
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+.file-conflict {
+  flex: none;
+  font-size: var(--t-sm);
+  color: var(--warn);
+}
+.file-bar .file-problem {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--t-sm);
+  color: var(--bad);
+}
+
+/* ---------- the page ---------- */
+.file-sheet {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+.file-message {
+  align-self: center;
+  justify-self: center;
+  max-width: 60ch;
+  margin: 0;
+  padding: var(--s6);
+  text-align: center;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.file-message p {
+  margin: 0 0 var(--s3);
+}
+
+/* the editor of a text file: the whole page, with line numbers */
+.file-text {
+  min-height: 0;
+}
+.file-text > .editor {
+  height: 100%;
+}
+.file-text .cm-editor.cm-quire {
+  height: 100%;
+  border-radius: 0;
+  background: var(--bg);
+}
+.file-text .cm-editor.cm-quire .cm-scroller {
+  font-family: var(--font-mono);
+  font-size: var(--t-code);
+  line-height: var(--lh-code);
+  font-variant-ligatures: none;
+}
+.file-text .cm-editor.cm-quire .cm-content {
+  padding: var(--s3) 0 var(--s12);
+}
+.file-text .cm-editor.cm-quire .cm-line {
+  padding: 0 var(--s4) 0 var(--s2);
+}
+.file-text .cm-editor.cm-quire .cm-gutters {
+  border-right: 1px solid var(--line);
+  background: var(--bg-2);
+  color: var(--ink-4);
+}
+.file-text .cm-editor.cm-quire .cm-lineNumbers .cm-gutterElement {
+  min-width: 4ch;
+  padding: 0 var(--s2) 0 var(--s3);
+}
+.file-text .cm-editor.cm-quire .cm-activeLineGutter {
+  background: transparent;
+  color: var(--ink-2);
+}
+
+/* an image, fitted to the page */
+.file-image {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  justify-items: center;
+  gap: var(--s3);
+  min-height: 0;
+  margin: 0;
+  padding: var(--s6);
+}
+.file-image img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  min-height: 0;
+}
+.file-image figcaption {
+  font-size: var(--t-sm);
+  color: var(--ink-3);
+}
+
+/* the Git mark of a file that is not a notebook: a letter, not a button */
+.files i.git-mark {
+  font-style: normal;
+}
+.files i.git-mark:hover {
+  background: none;
+}

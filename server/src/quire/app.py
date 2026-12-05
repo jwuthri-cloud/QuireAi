@@ -21,6 +21,7 @@ from .agent.prompt import SYSTEM_PROMPT, PromptStore
 from .auth import Access
 from .doc import ipynb
 from .doc.model import Cell, Notebook
+from .file_api import file_routes
 from .files import FolderListing, PathError, inside, list_folder, normal
 from .git_api import git_routes
 from .hub import Agent, Connection, Hub, NotebookPathError, Room
@@ -77,7 +78,7 @@ def create_app(
         return response
 
     async def files(request: Request) -> Response:
-        """GET ?folder=<path>: the folders and notebooks right in that folder; without it, in the root."""
+        """GET ?folder=<path>: the folders and files right in that folder; without it, in the root."""
         denied = refused(request)
         if denied is not None:
             return denied
@@ -236,6 +237,7 @@ def create_app(
         Route("/api/notebooks", create_notebook, methods=["POST"]),
         Route("/api/prompt", system_prompt, methods=["GET", "PUT"]),
         *git_routes(hub.root, refused),
+        *file_routes(hub.root, refused),
         WebSocketRoute("/ws", socket),
         WebSocketRoute("/terminal", terminal),
     ]

@@ -1,16 +1,19 @@
 /**
- * The files of the served folder, as a tree: folders and notebooks. A click on a notebook opens it in
- * a tab; a click on a folder opens it, and makes it the folder where a new notebook goes.
+ * The files of the served folder, as a tree: folders, notebooks and other files. A click on a notebook
+ * or a file opens it in a tab; a click on a folder opens it, and makes it the folder where a new
+ * notebook goes.
  */
 
 import { BookOpen, ChevronRight, FilePlus, Folder, FolderOpen, NotebookText, RefreshCw } from "lucide-react";
 import { type CSSProperties, type FormEvent, useEffect, useId, useMemo, useState, useSyncExternalStore } from "react";
-import { GitBar, GitFolderMark, GitMark, useGitView } from "../git/GitParts";
+import { GitBar, GitFileMark, GitFolderMark, GitMark, useGitView } from "../git/GitParts";
 import { changeOf, folderChanged } from "../git/store";
 import { dotClass, kernelText } from "../notebook/kernelDot";
 import type { KernelState } from "../protocol/types";
 import type { NotebookClient } from "../sync/client";
 import { useClientView } from "../sync/store";
+import { FILE_ICONS } from "./fileIcons";
+import { iconKindOf } from "./fileKinds";
 import { type TreeRow, folderOf, newNotebookPath, treeRows } from "./tree";
 import { useWorkspace, useWorkspaceView } from "./workspace";
 
@@ -119,15 +122,18 @@ export function FilesView({ active }: { active: boolean }) {
         </p>
       ))}
       {rows.length === 0 && view.folders.has("") ? (
-        <p className="files-none">No notebook or folder here yet.</p>
+        <p className="files-none">No file or folder here yet.</p>
       ) : (
         <ul>
           {rows.map((row) => {
             const { entry } = row;
-            const open = entry.kind === "notebook" && tabs.open.includes(entry.path);
-            const Icon = entry.kind === "folder" ? (row.open ? FolderOpen : Folder) : open ? BookOpen : NotebookText;
+            const open = entry.kind !== "folder" && tabs.open.includes(entry.path);
+            const Icon =
+              entry.kind === "folder" ? (row.open ? FolderOpen : Folder)
+              : entry.kind === "file" ? FILE_ICONS[iconKindOf(entry.path)]
+              : open ? BookOpen : NotebookText;
             const classes = ["files-entry", open && "is-open", entry.kind === "folder" && entry.path === view.selected && "is-selected"];
-            const change = repo !== null && entry.kind === "notebook" ? changeOf(repo, entry.path) : null;
+            const change = repo !== null && entry.kind !== "folder" ? changeOf(repo, entry.path) : null;
             const folderMark = repo !== null && entry.kind === "folder" && folderChanged(repo, entry.path);
             return (
               <li key={entry.path} className={change === null ? undefined : "has-git-mark"}>
@@ -142,10 +148,15 @@ export function FilesView({ active }: { active: boolean }) {
                   <span className="files-chevron">{entry.kind === "folder" && <ChevronRight />}</span>
                   <Icon className="files-icon" />
                   <span className="files-name">{entry.name}</span>
-                  {open ? <LiveKernelMark client={workspace.client(entry.path)} /> : entry.kernel !== null && <KernelMark state={entry.kernel} />}
+                  {open && entry.kind === "notebook" ? (
+                    <LiveKernelMark client={workspace.client(entry.path)} />
+                  ) : (
+                    entry.kernel !== null && <KernelMark state={entry.kernel} />
+                  )}
                   {folderMark && <GitFolderMark />}
                 </button>
-                {change !== null && <GitMark path={entry.path} change={change} />}
+                {change !== null &&
+                  (entry.kind === "notebook" ? <GitMark path={entry.path} change={change} /> : <GitFileMark path={entry.path} change={change} />)}
                 {row.loading && <p className="files-loading" style={{ "--depth": row.depth + 1 } as CSSProperties}>Loading…</p>}
               </li>
             );

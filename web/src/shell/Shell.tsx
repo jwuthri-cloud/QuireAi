@@ -1,5 +1,5 @@
 /**
- * The window: one page for each open notebook, in one place. Only the active page is on show; the
+ * The window: one page for each open notebook or file, in one place. Only the active page is on show; the
  * others stay mounted out of sight (inert, not rendered), so each keeps its editors, scroll position,
  * panel and live link, and comes back at once.
  */
@@ -9,6 +9,8 @@ import { X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { ThemeMenu } from "../lib/ThemeMenu";
 import { NotebookPage } from "../notebook/NotebookPage";
+import { FilePage } from "./FilePage";
+import { isNotebookPath } from "./fileKinds";
 import { Sidebar, SidebarResizer } from "./Sidebar";
 import { WindowBar } from "./WindowBar";
 import { type Workspace, WorkspaceContext, useWorkspace, useWorkspaceView } from "./workspace";
@@ -57,9 +59,13 @@ function Pages() {
         {tabs.open.length === 0 ? (
           <EmptyWindow />
         ) : (
-          tabs.open.map((path) => (
-            <NotebookPage key={path} path={path} client={workspace.client(path)} active={path === tabs.active} />
-          ))
+          tabs.open.map((path) =>
+            isNotebookPath(path) ? (
+              <NotebookPage key={path} path={path} client={workspace.client(path)} active={path === tabs.active} />
+            ) : (
+              <FilePage key={path} path={path} file={workspace.file(path)} active={path === tabs.active} />
+            ),
+          )
         )}
       </div>
       {notice !== null && <WindowNotice text={notice} />}

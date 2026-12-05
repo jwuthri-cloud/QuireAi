@@ -16,7 +16,8 @@ import { quireHighlighter } from "./highlight";
 import { type KernelHelp, kernelHelp } from "./kernelHelp";
 import { type MentionData, mentionCompletion, mentionMarks } from "./mentions";
 
-export type EditorFlavor = "python" | "markdown" | "prompt";
+/** "plain": text with no highlighting, for the text files that are neither Python nor Markdown. */
+export type EditorFlavor = "python" | "markdown" | "prompt" | "plain";
 
 export interface Point {
   x: number;
@@ -74,6 +75,8 @@ function flavorExtensions(
       return [markdown(), EditorView.lineWrapping];
     case "prompt":
       return [EditorView.lineWrapping, mentionMarks, autocompletion({ override: [mentionCompletion(mentions)] })];
+    case "plain":
+      return [];
   }
 }
 

@@ -1,4 +1,4 @@
-/** The tabs of the open notebooks, in the top bar. A middle click or the cross closes one; a right click opens its menu. */
+/** The tabs of the open notebooks and files, in the top bar. A middle click or the cross closes one; a right click opens its menu. */
 
 import { X } from "lucide-react";
 import { type CSSProperties, type MouseEvent, useEffect, useMemo, useRef, useState } from "react";
@@ -6,6 +6,8 @@ import { useDismiss } from "../lib/useDismiss";
 import { dotClass, kernelText } from "../notebook/kernelDot";
 import type { NotebookClient } from "../sync/client";
 import { useClientView } from "../sync/store";
+import { FileTab } from "./FileTab";
+import { isNotebookPath } from "./fileKinds";
 import { type TabLabel, tabLabels } from "./tabs";
 import { useWorkspace, useWorkspaceView } from "./workspace";
 
@@ -91,10 +93,14 @@ export function TabsBar() {
   const { tabs } = useWorkspaceView();
   const labels = useMemo(() => tabLabels(tabs.open), [tabs.open]);
   return (
-    <div className="tabs" role="tablist" aria-label="Open notebooks">
-      {tabs.open.map((path) => (
-        <Tab key={path} path={path} label={labels.get(path)!} client={workspace.client(path)} active={path === tabs.active} />
-      ))}
+    <div className="tabs" role="tablist" aria-label="Open notebooks and files">
+      {tabs.open.map((path) =>
+        isNotebookPath(path) ? (
+          <Tab key={path} path={path} label={labels.get(path)!} client={workspace.client(path)} active={path === tabs.active} />
+        ) : (
+          <FileTab key={path} path={path} label={labels.get(path)!} file={workspace.file(path)} active={path === tabs.active} />
+        ),
+      )}
     </div>
   );
 }

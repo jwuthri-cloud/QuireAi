@@ -119,10 +119,18 @@ async def test_files_lists_one_folder_and_stays_inside_the_root(served, tmp_path
     (root / "Zeta").mkdir()
     (root / "sub" / "notes.txt").write_text("not a notebook")
     (root / ".hidden.ipynb").write_text("{}")
+    (root / ".env").write_text("hidden file")
+    (root / "notes.md").write_text("# notes")
+    (root / "pic.png").write_bytes(b"\x89PNG\r\n")
+    (root / "data.bin").write_bytes(b"\0\1")
+    (root / "node_modules" / "lib.js").write_text("tool file")
+    (root / "gone.txt").symlink_to(root / "missing.txt")  # a broken symlink: not a file
     elsewhere = tmp_path_factory.mktemp("elsewhere")
     ipynb.write(elsewhere / "out.ipynb", Notebook(cells=[]), None)
     (root / "out").symlink_to(elsewhere, target_is_directory=True)
     (root / "out.ipynb").symlink_to(elsewhere / "out.ipynb")
+    (elsewhere / "secret.txt").write_text("outside")
+    (root / "secret.txt").symlink_to(elsewhere / "secret.txt")
     (root / "sub" / "link.ipynb").symlink_to(root / "a.ipynb")  # stays inside: listed
     cookie = {"Cookie": await login(base, access)}
 
@@ -134,15 +142,23 @@ async def test_files_lists_one_folder_and_stays_inside_the_root(served, tmp_path
     status, top = await listing(None)
     assert status == 200 and top["folder"] == ""
     assert [(e["name"], e["path"], e["kind"]) for e in top["entries"]] == [
-        ("sub", "sub", "folder"),  # folders first, then notebooks, each by name whatever the case
+        ("sub", "sub", "folder"),  # folders first, then the files, each by name whatever the case
         ("Zeta", "Zeta", "folder"),
         ("a.ipynb", "a.ipynb", "notebook"),
         ("B.ipynb", "B.ipynb", "notebook"),
+        ("data.bin", "data.bin", "file"),
+        ("notes.md", "notes.md", "file"),
+        ("pic.png", "pic.png", "file"),
     ]
     assert all(entry["kernel"] is None for entry in top["entries"])
     status, sub = await listing("sub/")
     assert status == 200 and sub["folder"] == "sub"
-    assert [e["path"] for e in sub["entries"]] == ["sub/deeper", "sub/c.ipynb", "sub/link.ipynb"]
+    assert [e["path"] for e in sub["entries"]] == [
+        "sub/deeper",
+        "sub/c.ipynb",
+        "sub/link.ipynb",
+        "sub/notes.txt",
+    ]
     assert [e["path"] for e in (await listing("./sub/deeper"))[1]["entries"]] == ["sub/deeper/d.ipynb"]
     assert (await listing(""))[1] == top
 

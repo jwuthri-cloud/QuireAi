@@ -72,6 +72,15 @@ export function GitMark({ path, change }: { path: string; change: Change }) {
   );
 }
 
+/** The change of a file that is not a notebook, as a letter beside it. Quire shows the changes of notebooks only. */
+export function GitFileMark({ path, change }: { path: string; change: Change }) {
+  return (
+    <i className={`git-mark git-mark--${change}`} title={CHANGE_TEXT[change]} aria-label={`${path}: ${CHANGE_TEXT[change]}`} role="img">
+      {CHANGE_LETTER[change]}
+    </i>
+  );
+}
+
 /** A folder that holds a change. */
 export function GitFolderMark() {
   return <i className="git-folder-mark" title="Holds changed or untracked files" aria-label="Holds changed or untracked files" role="img" />;

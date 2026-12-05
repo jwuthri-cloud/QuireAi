@@ -575,12 +575,13 @@ export type ServerMessage =
 
 // ---------------------------------------------------------------- HTTP
 
-/** One folder or notebook of the served folder (quire.files.FolderEntry). */
+/** One folder or file of the served folder (quire.files.FolderEntry). */
 export interface FolderEntry {
   name: string;
   /** Relative to the root, with "/" between the parts. */
   path: string;
-  kind: "folder" | "notebook";
+  /** "file": any file that is not a notebook. */
+  kind: "folder" | "notebook" | "file";
   /** The state of the notebook's kernel, while one runs. */
   kernel: Exclude<KernelState, "off" | "dead"> | null;
 }

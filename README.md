@@ -137,10 +137,15 @@ notebooks.
 ### Files and tabs
 
 The sidebar on the left shows the **Files** of the served folder, or the **Outline** of the open notebook.
-`Cmd+Shift+E`, or the folder button of the toolbar, shows the files. The tree marks the notebooks open in a
-tab and those with a running kernel, and makes a new notebook in the selected folder.
+`Cmd+Shift+E`, or the folder button of the toolbar, shows the files. The tree lists every file (not hidden
+files, tool folders or virtual environments), marks the notebooks open in a tab and those with a running
+kernel, and makes a new notebook in the selected folder.
 
-Each notebook opens in a tab in the top bar, with its own kernel, chats and panel. A switch keeps the
+Each notebook opens in a tab in the top bar, with its own kernel, chats and panel. Other files open in a
+tab too: a text file (UTF-8, up to 2 MB) in an editor with line numbers, which `Cmd+S` saves; an image as a
+picture; any other file as one line with its size. Text is shown as text only: Markdown is not rendered.
+If the file changed on disk since Quire read it, saving asks whether to reload it or overwrite it.
+Closing a tab with unsaved edits asks first. A switch keeps the
 scroll position and the selection, and a cell running in a hidden tab goes on. The open tabs come back
 after a reload. Closing a tab (or a middle click) closes the view only: the kernel keeps running. A right
 click on a tab has **Shut down the kernel**.
@@ -453,6 +458,9 @@ you are willing to execute. Within that, it keeps a page or a notebook from doin
   frame; the page reads each message from that frame as untrusted.
 - **Paths stay in the served folder.** Every path from the page is checked: no absolute path, no `..`,
   no symbolic link that leaves the folder.
+- **Files are shown, never run.** A text file is shown as text. An image is served with
+  `Content-Security-Policy: sandbox` and `nosniff`, so an SVG opened at its address cannot run a script
+  in Quire's origin. Quire saves a text file only over an existing one, never a notebook.
 - **Claude works within its mode.** In Read mode it can only read; in Ask mode it asks before it runs
   code, and every edit can be undone. Cells you hide from Claude are left out of its context and its
   tools refuse to read them. Claude has no access to the terminal. Codex and opencode get the same tools

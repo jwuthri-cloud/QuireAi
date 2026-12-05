@@ -93,10 +93,10 @@ export class FilesStore {
     this.publish({ expanded: new Set([...this.view.expanded, ...foldersAbove(path).slice(1)]) });
   }
 
-  /** The notebook is listed in a loaded folder. */
+  /** The notebook or file is listed in a loaded folder. */
   has(path: string): boolean {
     for (const entries of this.view.folders.values()) {
-      if (entries.some((entry) => entry.path === path && entry.kind === "notebook")) return true;
+      if (entries.some((entry) => entry.path === path && entry.kind !== "folder")) return true;
     }
     return false;
   }

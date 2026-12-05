@@ -11,6 +11,7 @@ import { GitStore } from "../git/store";
 import { rememberSize, storedSize } from "../lib/Resizer";
 import type { FolderListing } from "../protocol/types";
 import { NotebookClient } from "../sync/client";
+import { FileDocument, isUnsaved } from "./fileDocument";
 import { FilesStore } from "./files";
 import { type Tabs, closeTab, keepExisting, openTab, parseStored, pathOfUrl, restoreTabs, storageKey, urlOf } from "./tabs";
 import { folderOf } from "./tree";
@@ -71,6 +72,8 @@ function storedSidebar(): SidebarView | null {
 export class Workspace {
   private view: WorkspaceView;
   private readonly clients = new Map<string, NotebookClient>();
+  /** The open files that are not notebooks, with their unsaved edits. */
+  private readonly documents = new Map<string, FileDocument>();
   private readonly listeners = new Set<() => void>();
   /** The Git state of the served folder: the branch, the changed files, the diff on show. */
   readonly git = new GitStore();
@@ -140,15 +143,29 @@ export class Workspace {
     return client;
   }
 
-  /** Opens a notebook in a tab, or goes to its tab. */
+  /** An open file that is not a notebook. Made on the first call; the file's page reads it. */
+  file(path: string): FileDocument {
+    if (!this.view.tabs.open.includes(path)) throw new Error(`no tab is open for ${path}`);
+    let file = this.documents.get(path);
+    if (file === undefined) {
+      file = new FileDocument(path);
+      this.documents.set(path, file);
+    }
+    return file;
+  }
+
+  /** Opens a notebook or a file in a tab, or goes to its tab. */
   open(path: string): void {
     this.setTabs(openTab(this.view.tabs, path), "push");
   }
 
-  /** Closes a tab. The notebook's kernel keeps running on the server. */
+  /** Closes a tab, after asking when its file has unsaved edits. A notebook's kernel keeps running on the server. */
   close(path: string): void {
+    const file = this.documents.get(path);
+    if (file !== undefined && isUnsaved(file.getView()) && !confirm(`${path} has unsaved edits. Close the tab and lose them?`)) return;
     this.setTabs(closeTab(this.view.tabs, path), "replace");
     this.clients.delete(path);
+    this.documents.delete(path);
     void this.files.refresh(); // its kernel mark now comes from the server
   }
 

@@ -19,12 +19,12 @@ class PathError(ValueError):
 class FolderEntry(BaseModel):
     name: str
     path: str  # relative to the root, with "/" between the parts
-    kind: Literal["folder", "notebook"]
+    kind: Literal["folder", "notebook", "file"]  # "file": any other file
     kernel: KernelState | None = None  # the state of the notebook's kernel, while one runs
 
 
 class FolderListing(BaseModel):
-    """GET /api/files?folder=<path>: the folders and notebooks right in one folder."""
+    """GET /api/files?folder=<path>: the folders and files right in one folder."""
 
     root: str
     folder: str
@@ -56,7 +56,7 @@ def _is_virtual_env(folder: Path) -> bool:
 
 
 def list_folder(root: Path, relative: str, kernels: dict[str, KernelState]) -> list[FolderEntry]:
-    """The folders and notebooks right in the folder `relative` (checked with `inside` first), folders
+    """The folders and files right in the folder `relative` (checked with `inside` first), folders
     first, each group by name. The paths of the entries start with `relative`, as the page asked.
 
     Leaves out hidden entries, folders of tools (see SKIPPED_FOLDERS, and virtual environments) and
@@ -71,11 +71,11 @@ def list_folder(root: Path, relative: str, kernels: dict[str, KernelState]) -> l
             if item.is_dir():
                 if item.name in SKIPPED_FOLDERS or _is_virtual_env(Path(item.path)):
                     continue
-                kind: Literal["folder", "notebook"] = "folder"
-            elif item.name.endswith(".ipynb") and item.is_file():
-                kind = "notebook"
+                kind: Literal["folder", "notebook", "file"] = "folder"
+            elif item.is_file():
+                kind = "notebook" if item.name.endswith(".ipynb") else "file"
             else:
-                continue
+                continue  # a broken symlink, a socket, a pipe
             if not Path(item.path).resolve().is_relative_to(root):
                 continue
             path = (prefix / item.name).as_posix()
