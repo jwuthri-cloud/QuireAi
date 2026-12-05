@@ -298,6 +298,33 @@
   display: none;
 }
 /* The strip left of a cell's outputs, as wide as the gutter: a click hides them, or shows them again. */
+/* under the code of a cell that ran: how long the run took, and when it was */
+.run-info {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 3px 0 0;
+  padding: 0 14px;
+  font-size: var(--t-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-3);
+  user-select: none;
+}
+.run-info svg {
+  width: 11px;
+  height: 11px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.8;
+}
+.run-took {
+  font-weight: var(--w-med);
+  color: var(--ink-2);
+}
+.run-info--live {
+  color: var(--accent);
+}
+
 .outs {
   position: relative;
 }

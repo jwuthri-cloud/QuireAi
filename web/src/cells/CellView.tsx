@@ -203,7 +203,7 @@ export const CellView = memo(function CellView(props: CellViewProps) {
         {proposal !== undefined && proposalTurn !== undefined && (
           <Byline cell={cell} proposal={proposal} turn={proposalTurn} />
         )}
-        {cell.kind === "code" && <CodeBody {...body} diffBefore={diffBefore} />}
+        {cell.kind === "code" && <CodeBody {...body} diffBefore={diffBefore} running={mark === "running" || mark === "paused"} />}
         {cell.kind === "markdown" && <MarkdownBody {...body} />}
         {section !== null && <FoldNote cell={cell} count={section} />}
         {cell.kind === "raw" && <RawBody {...body} />}

@@ -2,6 +2,7 @@
 
 import asyncio
 import sys
+from datetime import UTC, datetime, timedelta
 
 import pytest
 import pytest_asyncio
@@ -59,6 +60,39 @@ async def test_run_cell_writes_outputs_and_provenance(session):
     second = await executor.run("c1")
     assert second.changes.rebound == ["alpha"] and second.changes.new == ["beta"]
     assert executor.provenance["alpha"] == "c1" and executor.provenance["beta"] == "c1"
+
+
+def run_times(store: NotebookStore, cell_id: str) -> tuple[datetime, datetime]:
+    """When the cell's last run started and ended, read back from its metadata."""
+    times = store.nb.cell(cell_id).metadata["execution"]
+    assert set(times) == {"iopub.execute_input", "shell.execute_reply"}
+    assert all(text.endswith("Z") for text in times.values())
+    return tuple(datetime.fromisoformat(times[key]) for key in ("iopub.execute_input", "shell.execute_reply"))
+
+
+async def test_a_run_writes_when_it_started_and_ended(session):
+    store = notebook("import time\ntime.sleep(0.3)", "1 / 0", "never = 1")
+    executor = executor_for(store, session)
+    before = datetime.now(UTC)
+    slow, failed, skipped = await asyncio.gather(*executor.submit(["c0", "c1", "c2"]))
+    after = datetime.now(UTC)
+
+    started, ended = run_times(store, "c0")
+    assert before <= started < ended <= after
+    assert timedelta(seconds=0.3) <= ended - started < timedelta(seconds=5)
+    assert ended - started <= timedelta(seconds=slow.seconds)  # the result's time also counts the variables
+    # A cell that fails has both times too; one that never ran has none, and it waited for the first.
+    assert failed.status == "error" and run_times(store, "c1")[0] >= ended
+    assert skipped.status == "aborted" and "execution" not in store.nb.cell("c2").metadata
+
+    # While a cell runs, it has a start and no end yet.
+    running = notebook("import time\ntime.sleep(0.5)")
+    seen: list[dict] = []
+    timing = lambda batch: [op.model_dump() for op in batch.ops if op.type == "cell.timing"]  # noqa: E731
+    running.subscribe(lambda batch: seen.extend(timing(batch)))
+    await executor_for(running, session).run("c0")
+    assert [op["ended"] is None for op in seen] == [True, False]
+    assert seen[0]["started"] == seen[1]["started"]
 
 
 async def test_error_aborts_the_cells_queued_behind_it(session):
