@@ -49,6 +49,13 @@ export function headOf(changes: Changes): { name: string; where: string } {
   return { name: parts[parts.length - 1] ?? changes.toplevel, where };
 }
 
+/** What the button that has an agent write the message says on hover: what it does, or why it cannot. */
+export function writeTitle(writer: string | null, staged: number): string {
+  if (writer === null) return "No agent is connected. Sign in to Claude Code, Codex or opencode to have the message written.";
+  if (staged === 0) return "Stage a file first: the message is written from what is staged.";
+  return `Write the message with ${writer}, from what is staged`;
+}
+
 /** What the commit button says. */
 export function commitLabel(staged: number): string {
   return staged === 0 ? "Commit" : `Commit ${staged} ${staged === 1 ? "file" : "files"}`;

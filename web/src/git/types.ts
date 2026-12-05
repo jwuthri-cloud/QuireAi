@@ -47,6 +47,17 @@ export interface Changes {
   files: FileStatus[];
   /** Staged files outside the served folder: a commit takes them too. */
   staged_outside: number;
+  /** The agent that can write the commit message ("Claude", "Codex", "opencode"); null: none is connected. */
+  writer: string | null;
+}
+
+/** POST /api/git/message */
+export interface Written {
+  repo: true;
+  /** A commit message for what is staged. */
+  message: string;
+  /** The agent that wrote it. */
+  agent: string;
 }
 
 /** POST /api/git/commit */

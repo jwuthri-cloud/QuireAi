@@ -337,6 +337,10 @@ one or hold several, and the open file says which one is on show.
 - Type a message and press **Commit** (`Cmd+Enter` in the message). Under the message is the name and
   email the commit is signed as. The repository's hooks run, as with `git commit` in a terminal. When a
   hook or git says no, its words are shown and the message stays.
+- The **✦** button beside Commit has an agent write the message from what is staged. It works when one
+  agent is connected: Claude first, else Codex, else opencode. The agent gets the staged changes as text
+  (a notebook as the source of its cells, without outputs), the last commit subjects for their style,
+  and no tool. Its answer goes into the message box for you to read and change: nothing is committed.
 - When the served folder is itself in a repository, the first line of the files names the branch and
   each changed file carries a letter (`M`, `A`, `U`...). The box button there keeps outputs out of
   commits: with it on, commits of notebooks hold the cells and no outputs.
@@ -495,7 +499,9 @@ you are willing to execute. Within that, it keeps a page or a notebook from doin
   hooks, filter programs, the file-system monitor and every transport turned off, so a repository from
   someone else cannot make it run a program. Two actions are your own git, and happen only on your click
   in the Git tab: staging runs the repository's clean filters (Git LFS, Quire's own), and a commit runs
-  its hooks, as both do in a terminal.
+  its hooks, as both do in a terminal. A third click sends what is staged to the connected agent, to
+  write the commit message: the agent has no tool there, and files outside the served folder, large
+  files and binary files are named but not sent.
 - **Claude works within its mode.** In Read mode it can only read; in Ask mode it asks before it runs
   code, and every edit can be undone. Cells you hide from Claude are left out of its context and its
   tools refuse to read them. Claude has no access to the terminal. Codex and opencode get the same tools

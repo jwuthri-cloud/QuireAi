@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { Cell, CellKind } from "../protocol/types";
 import { likeness, matchCells, movedPairs } from "./match";
 import { cellsNow, notebookDiff } from "./model";
-import { canOpen, canStage, commitLabel, headOf, listsOf, nameOf, pathsOf, pathsOfAll } from "./changes";
+import { canOpen, canStage, commitLabel, headOf, listsOf, nameOf, pathsOf, pathsOfAll, writeTitle } from "./changes";
 import { GitStore, changeOf, folderChanged } from "./store";
 import type { Changes, FileStatus, GitStatus } from "./types";
 
@@ -189,6 +189,7 @@ function repository(files: FileStatus[], more: Partial<Changes> = {}): Changes {
     author: "Ada <ada@example.com>",
     files,
     staged_outside: 0,
+    writer: "Claude",
     ...more,
   };
 }
@@ -231,6 +232,24 @@ describe("the Git tab's repository", () => {
     await store.refresh();
     await store.stage(["quire/a.ipynb"], false); // the tab is off the page: nothing to stage in
     expect(urls()).toEqual(["/api/git/status"]);
+    vi.unstubAllGlobals();
+  });
+
+  it("has an agent write the message for the repository on show, and passes on why it could not", async () => {
+    const asked: unknown[] = [];
+    let answer = () => new Response(JSON.stringify({ repo: true, message: "Fix the plot", agent: "Claude" }));
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (url !== "/api/git/message") return new Response(JSON.stringify(url === "/api/git/status" ? { repo: false } : repository([])));
+      asked.push(JSON.parse(String(init?.body)));
+      return answer();
+    });
+    const store = new GitStore();
+    store.watch("quire/nb/a.ipynb");
+    await store.refresh();
+    expect(await store.message()).toEqual({ repo: true, message: "Fix the plot", agent: "Claude" });
+    expect(asked).toEqual([{ path: "quire/nb/a.ipynb" }]);
+    answer = () => new Response("Claude took longer than 120 s to write the message.", { status: 502 });
+    await expect(store.message()).rejects.toThrow("Cannot write the commit message: 502 Claude took longer than 120 s to write the message.");
     vi.unstubAllGlobals();
   });
 
@@ -283,6 +302,12 @@ describe("what the Git tab lists", () => {
     expect(headOf(repository([], { branch: null })).where).toBe("detached at 0123456");
     expect(headOf(repository([], { branch: null, commit: null })).where).toBe("no commit yet");
     expect([0, 1, 3].map(commitLabel)).toEqual(["Commit", "Commit 1 file", "Commit 3 files"]);
+  });
+
+  it("says on the write button which agent writes, or why none can", () => {
+    expect(writeTitle("Codex", 2)).toBe("Write the message with Codex, from what is staged");
+    expect(writeTitle("Claude", 0)).toBe("Stage a file first: the message is written from what is staged.");
+    expect(writeTitle(null, 2)).toContain("No agent is connected.");
   });
 });
 

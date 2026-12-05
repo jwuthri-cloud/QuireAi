@@ -459,3 +459,87 @@ def test_commit_runs_the_hooks_and_answers_what_git_said(own_config, repo, tmp_p
     assert run_git(repo, "log", "-1", "--format=%B").strip() == "first\n\nWith a body."
     assert (repo / ".git" / "seen-by-the-hook").read_text().split() == ["a.txt"]
     assert state(repo) == {}
+
+
+def test_staged_reads_what_the_next_commit_takes(repo):
+    assert git.staged(repo) == [] and git.subjects(repo) == []  # no commit yet, nothing staged
+    for name in ("edited.txt", "gone.txt", "old name.txt", "left.txt"):
+        (repo / name).write_text(f"{name} one\n")
+    commit_all(repo, "First commit")
+    (repo / "note.txt").write_text("x\n")
+    commit_all(repo, "Second: with a colon")
+
+    (repo / "edited.txt").write_text("edited.txt two\n")
+    (repo / "gone.txt").unlink()
+    (repo / "old name.txt").rename(repo / "new name.txt")
+    (repo / "added.bin").write_bytes(b"\x00" * (git.STAGED_BYTES + 1))
+    (repo / "left.txt").write_text("not staged\n")
+    run_git(repo, "add", "edited.txt", "gone.txt", "old name.txt", "new name.txt", "added.bin")
+    (repo / "edited.txt").write_text("edited.txt three, after it was staged\n")
+
+    found = {entry.path: entry for entry in git.staged(repo)}
+    assert set(found) == {"edited.txt", "gone.txt", "new name.txt", "added.bin"}  # left.txt is not staged
+    edited = found["edited.txt"]
+    assert (edited.status, edited.old, edited.new) == ("modified", b"edited.txt one\n", b"edited.txt two\n")
+    assert (found["gone.txt"].status, found["gone.txt"].old, found["gone.txt"].new) == (
+        "deleted",
+        b"gone.txt one\n",
+        None,
+    )
+    moved = found["new name.txt"]
+    assert (moved.status, moved.old_path, moved.old, moved.new) == (
+        "renamed",
+        "old name.txt",
+        moved.new,
+        moved.new,
+    )
+    big = found["added.bin"]
+    assert (big.status, big.old, big.new) == ("added", None, None)
+    assert big.unread == f"{git.STAGED_BYTES + 1:,} bytes: too large to read"
+    assert git.subjects(repo) == ["Second: with a colon", "First commit"]
+    assert git.subjects(repo, count=1) == ["Second: with a colon"]
+
+
+def test_staged_does_not_read_outside_the_served_folder_or_past_its_limit(repo, monkeypatch):
+    (repo / "sub").mkdir()
+    for name in ("sub/a.txt", "sub/b.txt", "out.txt"):
+        (repo / name).write_text("secret\n" if name == "out.txt" else "one\n")
+    run_git(repo, "add", "-A")  # before the first commit: everything is added
+
+    found = {entry.path: entry for entry in git.staged(repo / "sub")}
+    assert set(found) == {"sub/a.txt", "sub/b.txt", "out.txt"}
+    assert (found["out.txt"].new, found["out.txt"].unread) == (None, "outside the folder Quire serves")
+    assert (found["sub/a.txt"].status, found["sub/a.txt"].old, found["sub/a.txt"].new) == (
+        "added",
+        None,
+        b"one\n",
+    )
+
+    monkeypatch.setattr(git, "STAGED_FILES", 1)
+    limited = git.staged(repo)
+    assert [entry.unread for entry in limited] == [
+        None,
+        "the commit has many files",
+        "the commit has many files",
+    ]
+    assert [entry.path for entry in limited] == [
+        "out.txt",
+        "sub/a.txt",
+        "sub/b.txt",
+    ]  # every file is still named
+
+
+def test_staged_runs_no_filter(repo, tmp_path):
+    (repo / "a.txt").write_text("one\n")
+    commit_all(repo)
+    (repo / "a.txt").write_text("two\n")
+    run_git(repo, "add", "a.txt")
+    filter_ran = tmp_path / "filter-ran"
+    append_config(repo, f'[filter "mine"]\n\tclean = {marker_script(tmp_path, filter_ran)}\n')
+    (repo / ".git" / "info").mkdir(exist_ok=True)
+    (repo / ".git" / "info" / "attributes").write_text("* filter=mine\n")
+    (repo / "a.txt").write_text("three\n")  # its stat changed: plain `git status` would run the filter
+
+    assert [(entry.old, entry.new) for entry in git.staged(repo)] == [(b"one\n", b"two\n")]
+    assert git.subjects(repo) == ["commit"]
+    assert not filter_ran.exists()

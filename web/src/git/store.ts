@@ -5,8 +5,8 @@
  * is saved and when the window gets the focus back; there is no timer.
  */
 
-import { readChanges, readStatus, writeCommit, writeStage } from "./api";
-import type { Change, Changes, Committed, GitStatus, NotARepository } from "./types";
+import { readChanges, readStatus, writeCommit, writeMessage, writeStage } from "./api";
+import type { Change, Changes, Committed, GitStatus, NotARepository, Written } from "./types";
 
 export interface GitView {
   /** null until the first answer. */
@@ -111,6 +111,11 @@ export class GitStore {
     }
     if (this.watched === watched) this.publish({ changes: done.value, changesProblem: null });
     void this.refresh(); // the marks in the files follow
+  }
+
+  /** Has a connected agent write a message for what is staged in the repository on show. Throws with the reason when it could not. */
+  message(): Promise<Written | NotARepository> {
+    return writeMessage(this.watched ?? "");
   }
 
   /** Commits what is staged in the repository on show. Throws when the server could not run git at all. */

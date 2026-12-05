@@ -5,12 +5,12 @@
  */
 
 import "../styles/git.css";
-import { GitBranch, Minus, Plus, RefreshCw } from "lucide-react";
+import { GitBranch, Minus, Plus, RefreshCw, Sparkles } from "lucide-react";
 import { type FormEvent, useEffect, useState } from "react";
 import { isNotebookPath } from "../shell/fileKinds";
 import { useWorkspace, useWorkspaceView } from "../shell/workspace";
 import { useGitView } from "./GitParts";
-import { canOpen, canStage, commitLabel, headOf, listsOf, nameOf, pathsOf, pathsOfAll } from "./changes";
+import { canOpen, canStage, commitLabel, headOf, listsOf, nameOf, pathsOf, pathsOfAll, writeTitle } from "./changes";
 import { CHANGE_LETTER, CHANGE_TEXT } from "./store";
 import type { Changes, Committed, FileStatus } from "./types";
 
@@ -100,8 +100,17 @@ function List({ title, files, folder, staged, busy, none, onMove }: ListProps) {
   );
 }
 
-/** What the last commit came to: the new commit, git's refusal with its reason, or a failure to run git. */
-type Outcome = { made: string; output: string } | { refused: string } | { failed: string };
+/**
+ * What the last action came to: the new commit, git's refusal with its reason, a failure to run git, or
+ * an agent that could not write the message.
+ */
+type Outcome = { made: string; output: string } | { refused: string } | { failed: string } | { unwritten: string };
+
+const LEAD = {
+  refused: "Git made no commit:",
+  failed: "The commit could not run:",
+  unwritten: "The message could not be written:",
+} as const;
 
 function Result({ outcome }: { outcome: Outcome }) {
   if ("made" in outcome) {
@@ -111,10 +120,14 @@ function Result({ outcome }: { outcome: Outcome }) {
       </p>
     );
   }
+  const [lead, text] =
+    "refused" in outcome ? [LEAD.refused, outcome.refused]
+    : "failed" in outcome ? [LEAD.failed, outcome.failed]
+    : [LEAD.unwritten, outcome.unwritten];
   return (
     <div className="git-refused" role="alert">
-      <p>{"refused" in outcome ? "Git made no commit:" : "The commit could not run:"}</p>
-      <pre>{"refused" in outcome ? outcome.refused : outcome.failed}</pre>
+      <p>{lead}</p>
+      <pre>{text}</pre>
     </div>
   );
 }
@@ -123,6 +136,8 @@ function Repository({ changes }: { changes: Changes }) {
   const { git } = useWorkspace();
   const [message, setMessage] = useState(git.draft);
   const [busy, setBusy] = useState(false);
+  /** An agent is writing the message. */
+  const [writing, setWriting] = useState(false);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const { staged, unstaged } = listsOf(changes.files);
   const takes = staged.length + changes.staged_outside;
@@ -138,9 +153,24 @@ function Repository({ changes }: { changes: Changes }) {
     setBusy(false);
   };
 
+  // The answer replaces what is in the box. It also lands in the draft when the tab has left the page meanwhile.
+  const write = async () => {
+    setWriting(true);
+    setOutcome(null);
+    try {
+      const done = await git.message();
+      if (done.repo) type(done.message);
+      else setOutcome({ unwritten: "This folder is not in a Git repository any more." });
+    } catch (error) {
+      setOutcome({ unwritten: error instanceof Error ? error.message : String(error) });
+    } finally {
+      setWriting(false);
+    }
+  };
+
   const commit = async (event: FormEvent) => {
     event.preventDefault();
-    if (busy || takes === 0 || message.trim() === "") return;
+    if (busy || writing || takes === 0 || message.trim() === "") return;
     setBusy(true);
     setOutcome(null);
     try {
@@ -164,8 +194,9 @@ function Repository({ changes }: { changes: Changes }) {
         <textarea
           value={message}
           rows={3}
-          placeholder="Commit message"
+          placeholder={writing ? `${changes.writer ?? "The agent"} is writing…` : "Commit message"}
           aria-label="Commit message"
+          readOnly={writing}
           onChange={(event) => type(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) void commit(event);
@@ -174,14 +205,27 @@ function Repository({ changes }: { changes: Changes }) {
         <p className={changes.author === null ? "git-as git-as--none" : "git-as"}>
           {changes.author === null ? "Git has no name and email for commits here: set them in the terminal." : `as ${changes.author}`}
         </p>
-        <button
-          className="btn btn--primary"
-          type="submit"
-          disabled={busy || takes === 0 || message.trim() === ""}
-          title="Commit the staged files. The repository's hooks run, as with git commit in a terminal."
-        >
-          {busy ? "Working…" : commitLabel(takes)}
-        </button>
+        <div className="git-commit-row">
+          <button
+            className="btn btn--primary"
+            type="submit"
+            disabled={busy || writing || takes === 0 || message.trim() === ""}
+            title="Commit the staged files. The repository's hooks run, as with git commit in a terminal."
+          >
+            {busy ? "Working…" : commitLabel(takes)}
+          </button>
+          <button
+            className="icon-btn git-write"
+            type="button"
+            disabled={busy || writing || takes === 0 || changes.writer === null}
+            aria-label="Write the commit message"
+            aria-busy={writing}
+            title={writeTitle(changes.writer, takes)}
+            onClick={() => void write()}
+          >
+            {writing ? <span className="spinner" /> : <Sparkles />}
+          </button>
+        </div>
       </form>
       {outcome !== null && <Result outcome={outcome} />}
       {changes.staged_outside > 0 && (

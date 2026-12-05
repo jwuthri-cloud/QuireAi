@@ -1,6 +1,6 @@
 /** Calls to the Git routes. A failure throws an Error whose message says why, for the user. */
 
-import type { Changes, Committed, CommittedNotebook, FilterState, GitStatus, NotARepository } from "./types";
+import type { Changes, Committed, CommittedNotebook, FilterState, GitStatus, NotARepository, Written } from "./types";
 
 async function answer<T>(response: Response, what: string): Promise<T> {
   if (!response.ok) throw new Error(`Cannot ${what}: ${response.status} ${await response.text()}`);
@@ -38,6 +38,11 @@ export function writeStage(path: string, paths: string[], staged: boolean): Prom
 /** Commits what is staged in the repository that holds `path`. */
 export function writeCommit(path: string, message: string): Promise<Committed | NotARepository> {
   return post("/api/git/commit", "commit", { path, message });
+}
+
+/** Has a connected agent write a commit message for what is staged in the repository that holds `path`. */
+export function writeMessage(path: string): Promise<Written | NotARepository> {
+  return post("/api/git/message", "write the commit message", { path });
 }
 
 export function readCommitted(path: string, ref = "HEAD"): Promise<CommittedNotebook | NotARepository> {
