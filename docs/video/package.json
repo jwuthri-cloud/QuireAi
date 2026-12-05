@@ -1,0 +1,6 @@
+{
+  "name": "quire-tour-video",
+  "private": true,
+  "type": "module",
+  "dependencies": { "playwright": "1.61.1" }
+}
