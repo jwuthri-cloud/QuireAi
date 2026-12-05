@@ -29,7 +29,7 @@ The notebooks are plain `.ipynb` files: open them in Quire or in Jupyter.
 | 12 | [`12-tool-calling`](12-tool-calling.ipynb) | tools with JSON schemas, the tool-calling loop, validation, step limits | 11 |
 | 13 | [`13-embeddings-and-basic-rag`](13-embeddings-and-basic-rag.ipynb) | embeddings, cosine similarity, chunking, retrieval and recall@k, answers with sources | 6, 7, 11 |
 | 14 | [`14-evaluating-a-language-model`](14-evaluating-a-language-model.ipynb) | an eval set, per-class metrics, bootstrap intervals, comparing two prompts, a model as judge with a rubric | 9, 11 |
-| 15 | [`15-decision-model-with-gpt-6-luna`](15-decision-model-with-gpt-6-luna.ipynb) | a policy-following decision model (approve / escalate / reject), costs, thresholds, calibration, agreement, dev and test sets | 9, 11, 14 |
+| 15 | [`15-decision-model-with-gpt-6-luna`](15-decision-model-with-gpt-6-luna.ipynb) | the Decisions API: a policy-following decision (approve / escalate / reject) with probabilities, costs, thresholds, expected cost, calibration, dev and test sets | 9, 11, 14 |
 
 Parts 1 to 3 are saved with their outputs, so they also read on GitHub. **Part 4 is saved without outputs:**
 it calls a paid API, so you run it yourself with your own key.
@@ -57,7 +57,8 @@ In Jupyter instead: `uv run --with jupyterlab jupyter lab` from this folder.
 ## Part 4: the language-model notebooks
 
 Notebooks 11 to 15 use the [OpenAI Python library](https://github.com/openai/openai-python) and the
-Responses API. To run them:
+Responses API; notebook 15 also uses the
+[Decisions API](https://developers.openai.com/api/docs/guides/decisions). To run them:
 
 1. Install the extra group: `uv sync --group llm`.
 2. Make an API key in your OpenAI account and put it in the environment variable `OPENAI_API_KEY` in the
@@ -70,14 +71,14 @@ The model is GPT-6 Luna (`gpt-6-luna`), OpenAI's small, low-cost model; embeddin
 [pricing](https://developers.openai.com/api/docs/pricing) pages.
 
 Rough size of each notebook, at the list prices of December 2026 ($0.10 per million input tokens and $0.50
-per million output tokens for `gpt-6-luna`):
+per million output tokens for `gpt-6-luna`; the Decisions guide says its output tokens are not charged):
 
 | Notebook | Calls (about) | Cost (about) |
 |---|---|---|
-| 11 | 15 | < $0.01 |
-| 12 | 10-15 | < $0.01 |
-| 13 | 15 (5 of them embeddings) | < $0.01 |
-| 14 | 100, +80 for the exercises | < $0.05 |
-| 15 | 200, +20 for the exercises | < $0.20 |
+| 11 | 18 | < $0.01 |
+| 12 | 15 | < $0.01 |
+| 13 | 10 (5 of them embeddings) | < $0.01 |
+| 14 | 85, +80 for the exercises | < $0.05 |
+| 15 | 80, +40 for the exercises | < $0.05 |
 
 Answers from a model vary from run to run, so your outputs will differ in the details from anyone else's.
