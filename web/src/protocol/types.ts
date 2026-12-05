@@ -47,7 +47,10 @@ export interface Cell {
 export interface QuireFlags {
   pinned?: boolean;
   hidden?: boolean;
-  /** Agent cells: shown as two lines (the question, the start of the answer). A view setting only. */
+  /**
+   * Agent cells: shown as two lines (the question, the start of the answer). Code cells: the outputs are
+   * one line that says how many they are. A view setting only.
+   */
   collapsed?: boolean;
   /** Text cells that start with a heading: the section under it is folded, off the page. A view setting only. */
   folded?: boolean;

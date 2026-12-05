@@ -33,6 +33,9 @@ export function CellMenu({ cell }: { cell: Cell }) {
     ...(cell.kind === "agent"
       ? [{ label: flags.collapsed === true ? "Expand" : "Collapse", command: "cell.collapse" }]
       : []),
+    ...(cell.kind === "code" && cell.outputs.length > 0
+      ? [{ label: flags.collapsed === true ? "Show outputs" : "Hide outputs", command: "cell.collapse" }]
+      : []),
     { label: "Move up", command: "cell.move-up" },
     { label: "Move down", command: "cell.move-down" },
     ...KIND_COMMANDS.filter((entry) => entry.kind !== cell.kind),

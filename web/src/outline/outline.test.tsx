@@ -7,7 +7,7 @@ import { Notebook } from "../notebook/Notebook";
 import { Toolbar } from "../notebook/Toolbar";
 import { commandKey, globalKey } from "../notebook/keyboard";
 import { INITIAL_UI, type UiActions, UiActionsContext, type UiState } from "../notebook/ui";
-import type { ArmsBlock, Cell, ClientMessage, ServerMessage, Snapshot } from "../protocol/types";
+import type { ArmsBlock, Cell, ClientMessage, Output, ServerMessage, Snapshot } from "../protocol/types";
 import type { SidebarView } from "../shell/workspace";
 import { NotebookClient, type SocketLike } from "../sync/client";
 import { applyOp, flagsOf } from "../sync/ops";
@@ -287,6 +287,19 @@ function command(id: string, selected: string, list: Cell[], ui: Partial<UiState
 }
 
 describe("commands of the outline and the folds", () => {
+  it("collapse hides the outputs of a code cell that has some, and always opens a collapsed cell again", () => {
+    const printed: Output[] = [{ output_type: "stream", name: "stdout", text: "1\n" }];
+    const hide = { type: "cell.meta", id: "c", patch: { collapsed: true } };
+    const show = { type: "cell.meta", id: "c", patch: { collapsed: null } };
+    const closed = { metadata: { quire: { collapsed: true } } };
+    expect(command("cell.collapse", "c", [makeCell("c", { outputs: printed })]).ops).toEqual([hide]);
+    expect(command("cell.collapse", "c", [makeCell("c", { outputs: printed, ...closed })]).ops).toEqual([show]);
+    expect(command("cell.collapse", "c", [makeCell("c")]).ops).toEqual([]); // no output: nothing to hide
+    expect(command("cell.collapse", "c", [makeCell("c", closed)]).ops).toEqual([show]); // its outputs were cleared
+    expect(command("cell.collapse", "c", [makeCell("c", { kind: "agent" })]).ops).toEqual([hide]);
+    expect(command("cell.collapse", "c", [makeCell("c", { kind: "markdown" })]).ops).toEqual([]);
+  });
+
   it("fold and unfold the section of the selected heading cell", () => {
     const fold = { type: "cell.meta", id: "clean", patch: { folded: true } };
     const unfold = { type: "cell.meta", id: "clean", patch: { folded: null } };

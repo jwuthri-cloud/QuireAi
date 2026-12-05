@@ -297,6 +297,47 @@
 .out:empty {
   display: none;
 }
+/* The strip left of a cell's outputs, as wide as the gutter: a click hides them, or shows them again. */
+.outs {
+  position: relative;
+}
+.outs-rail {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(-1 * var(--gutter-w));
+  width: var(--gutter-w);
+  cursor: pointer;
+}
+/* On hover, the part of the cell's focus rail that runs along the outputs lights up. */
+.outs-rail::after {
+  content: "";
+  position: absolute;
+  top: 10px;
+  bottom: 0;
+  right: 10px;
+  width: 4px;
+  border-radius: 2px;
+  background: transparent;
+  transition: background var(--m-1);
+}
+.outs-rail:hover::after {
+  background: var(--accent);
+}
+.outs-note {
+  margin: 10px 14px 0;
+  padding: 1px 9px;
+  border-radius: var(--r-full);
+  background: var(--surface-1);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-size: var(--t-xs);
+  color: var(--ink-3);
+  transition: background var(--m-1), color var(--m-1);
+}
+.outs-note:hover {
+  background: var(--surface-2);
+  color: var(--ink-1);
+}
 .out-stream {
   margin: 0;
   font-size: 12.5px;

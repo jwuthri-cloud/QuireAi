@@ -211,10 +211,14 @@ export const COMMANDS: readonly Command[] = [
   { id: "cell.hide", title: "Hide cell from Claude (toggle)", run: (ctx) => toggleFlag(ctx, "hidden") },
   {
     id: "cell.collapse",
-    title: "Collapse or expand a question for Claude (toggle)",
+    title: "Collapse or expand a question for Claude, or the outputs of a code cell (toggle)",
     keys: "o",
     run: (ctx) => {
-      if (selected(ctx)?.cell.kind === "agent") toggleFlag(ctx, "collapsed");
+      const cell = selected(ctx)?.cell;
+      if (cell === undefined) return;
+      // Code with no output has nothing to collapse. A cell that is collapsed always opens again.
+      const has = cell.kind === "agent" || (cell.kind === "code" && cell.outputs.length > 0);
+      if (has || flagsOf(cell).collapsed === true) toggleFlag(ctx, "collapsed");
     },
   },
   { id: "cell.fold", title: "Fold or unfold the section under a heading (toggle)", run: (ctx) => fold(ctx, null) },

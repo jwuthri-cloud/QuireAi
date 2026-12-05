@@ -261,6 +261,10 @@ In the `.ipynb` a block is ordinary cells: a summary cell, then the cells of eac
 
 Scripted HTML, Plotly and Mermaid each run in a sandboxed frame: see [Security model](#security-model).
 
+To hide the outputs of a cell, click in the margin on their left, or press `o`. One line stays that says
+how many outputs are hidden, and whether one is an error: a click on it shows them again. They are hidden
+on the page only: they stay in the file, and Claude still reads them.
+
 ### Rich output
 
 The kernel draws four things with [rich](https://github.com/Textualize/rich): the result of a cell,
@@ -409,7 +413,7 @@ The button at the right of the top bar shows or hides the panel.
 | `y` / `m` / `r` | change the cell to code / text / raw |
 | `i i` / `0 0` | interrupt / restart the kernel |
 | `c` | ask Claude here (new agent cell) |
-| `o` | collapse or expand a question for Claude |
+| `o` | collapse or expand a question for Claude, or the outputs of a code cell |
 | `←` / `→` | fold / unfold the section under the selected heading |
 | `Cmd+S` | save |
 | `Cmd+Shift+E` / `Cmd+Shift+O` | show or hide the files / the outline |

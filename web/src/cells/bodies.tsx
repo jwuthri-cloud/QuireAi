@@ -7,9 +7,9 @@ import { highlightPython } from "../editor/highlight";
 import { Markdown } from "../lib/Markdown";
 import { diffLines } from "../lib/diff";
 import { useUiActions } from "../notebook/ui";
-import { Outputs } from "../outputs/Outputs";
 import type { Cell } from "../protocol/types";
 import { useClient } from "../sync/store";
+import { CellOutputs } from "./CellOutputs";
 import { useCellEditor } from "./useCellEditor";
 
 export interface BodyProps {
@@ -69,7 +69,7 @@ export function CodeBody(props: BodyProps & { diffBefore: string | null }) {
           {debug.marks}
         </pre>
       )}
-      <Outputs outputs={cell.outputs} />
+      <CellOutputs cell={cell} />
     </>
   );
 }

@@ -7,7 +7,7 @@ import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { COMMANDS } from "../commands/commands";
 import { Panel } from "../panel/Panel";
-import type { ContextReport, Output, Turn } from "../protocol/types";
+import type { Cell, ContextReport, Output, Turn } from "../protocol/types";
 import { NotebookClient } from "../sync/client";
 import { type NotebookState, reduce } from "../sync/reducer";
 import { ClientProvider } from "../sync/store";
@@ -190,6 +190,20 @@ describe("Notebook", () => {
     expect(folded).not.toContain("<strong>Answer</strong> q1");
     expect(folded).toContain('aria-label="Expand"');
     expect(folded.split('class="reply-open"').length - 1).toBe(1); // under q3 only: q1 and q2 have their follow-up
+  });
+
+  it("hides the outputs of a collapsed code cell behind one line: how many, and whether one is an error", () => {
+    const page = (cell: Cell) => render(INITIAL_UI, "notebook", reduce(null, makeSnapshot([cell])));
+    const shown = page(makeCell("c", { outputs: OUTPUTS }));
+    expect(shown).toContain('aria-label="Hide outputs"');
+    expect(shown).toContain("out-stderr");
+    const hidden = page(makeCell("c", { outputs: OUTPUTS, metadata: { quire: { collapsed: true } } }));
+    expect(hidden).toContain(`${OUTPUTS.length} outputs hidden, with an error`);
+    expect(hidden).toContain('aria-label="Show outputs"');
+    expect(hidden).not.toContain("out-stderr");
+    const quiet = page(makeCell("c", { outputs: OUTPUTS.slice(0, 1), metadata: { quire: { collapsed: true } } }));
+    expect(quiet).toContain(">1 output hidden</button>");
+    expect(page(makeCell("c"))).not.toContain("outs-rail"); // no output: nothing to click on
   });
 
   it("keeps a mermaid block as its source until the diagram is drawn, and other blocks as code", () => {
