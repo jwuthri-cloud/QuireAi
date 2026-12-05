@@ -79,3 +79,63 @@ async def test_the_git_routes(served):  # noqa: F811
         fetch, f"http://{base}/api/git/filter", headers=put, body={"on": False}, method="PUT"
     )
     assert status == 200 and json.loads(text)["on"] is False
+
+
+async def post(base: str, path: str, cookie: str, body: dict, **headers: str):
+    sent = {"Cookie": cookie, "Content-Type": "application/json", **headers}
+    status, _, text = await asyncio.to_thread(
+        fetch, f"http://{base}{path}", headers=sent, body=body, method="POST"
+    )
+    return status, text
+
+
+async def test_stage_and_commit(served, tmp_path_factory, monkeypatch):  # noqa: F811
+    base, access, root = served
+    # A commit is the user's own git: here with a config of its own, not this machine's.
+    home = tmp_path_factory.mktemp("home")
+    (home / ".gitconfig").write_text("[user]\n\tname = Test Person\n\temail = test@example.com\n")
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(home / "xdg"))
+    cookie = await login(base, access)
+
+    def paths(listed: dict, staged: bool) -> set[str]:
+        return {entry["path"] for entry in listed["files"] if entry["staged"] is staged}
+
+    assert json.loads((await get(base, "/api/git/changes", cookie))[1]) == {"repo": False}
+    asked = {"paths": ["a.ipynb"], "staged": True}
+    assert json.loads((await post(base, "/api/git/stage", cookie, asked))[1]) == {"repo": False}
+    assert json.loads((await post(base, "/api/git/commit", cookie, {"message": "x"}))[1]) == {"repo": False}
+
+    run_git(root, "init", "-q", "-b", "work", ".")
+    (root / ".gitignore").write_text(".venv/\n.quire/\n")
+    status, text = await get(base, "/api/git/changes?path=a.ipynb", cookie)
+    listed = json.loads(text)
+    assert status == 200 and (listed["branch"], listed["commit"], listed["folder"]) == ("work", None, "")
+    assert listed["author"] == "Test Person <test@example.com>"
+    assert paths(listed, False) == {".gitignore", "a.ipynb"} and paths(listed, True) == set()
+
+    assert (await post(base, "/api/git/stage", "", asked))[0] == 401
+    assert (await post(base, "/api/git/stage", cookie, asked, Origin="https://evil.example"))[0] == 403
+    for bad in (
+        {"paths": [], "staged": True},
+        {"paths": ["a.ipynb"], "staged": 1},
+        {"paths": ["../x"], "staged": True},
+    ):
+        assert (await post(base, "/api/git/stage", cookie, bad))[0] == 400
+    status, text = await post(base, "/api/git/stage", cookie, asked)
+    assert status == 200 and paths(json.loads(text), True) == {"a.ipynb"}
+
+    assert (await post(base, "/api/git/commit", "", {"message": "first"}))[0] == 401
+    assert (await post(base, "/api/git/commit", cookie, {"message": "first"}, Origin="https://evil.example"))[
+        0
+    ] == 403
+    for bad in ({"message": " \n"}, {"message": 3}, {}):
+        assert (await post(base, "/api/git/commit", cookie, bad))[0] == 400
+    status, text = await post(base, "/api/git/commit", cookie, {"message": "first"})
+    made = json.loads(text)
+    assert status == 200 and made["commit"] is not None
+    after = json.loads((await get(base, "/api/git/changes", cookie))[1])
+    assert after["commit"].startswith(made["commit"]) and paths(after, False) == {".gitignore"}
+
+    status, text = await post(base, "/api/git/commit", cookie, {"message": "second"})
+    assert status == 200 and json.loads(text)["commit"] is None  # nothing is staged: git made no commit

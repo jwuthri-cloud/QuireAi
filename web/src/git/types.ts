@@ -14,6 +14,10 @@ export interface FileStatus {
   status: Change;
   /** Where a renamed file was, when that is inside the served folder. */
   old_path: string | null;
+  /** It has a change in the index: the next commit takes that change. */
+  staged: boolean;
+  /** It has a change that is not in the index: an edit since it was staged, or it was never staged. */
+  unstaged: boolean;
 }
 
 /** GET /api/git/status */
@@ -24,6 +28,34 @@ export interface GitStatus {
   /** The commit HEAD names; null before the first commit. */
   commit: string | null;
   files: FileStatus[];
+}
+
+/** GET /api/git/changes?path= and POST /api/git/stage: the repository that holds a path. */
+export interface Changes {
+  repo: true;
+  /** The repository's folder. */
+  toplevel: string;
+  /** That folder as the page names it, when it is inside the served folder: "" or "a/b/". */
+  folder: string;
+  /** null when HEAD is detached. */
+  branch: string | null;
+  /** The commit HEAD names; null before the first commit. */
+  commit: string | null;
+  /** "Name <email>", as git would sign a commit made now; null when it has neither. */
+  author: string | null;
+  /** Every changed or untracked file of the repository that the page can name. */
+  files: FileStatus[];
+  /** Staged files outside the served folder: a commit takes them too. */
+  staged_outside: number;
+}
+
+/** POST /api/git/commit */
+export interface Committed {
+  repo: true;
+  /** The short hash of the new commit; null when git made none (a hook said no, nothing is staged). */
+  commit: string | null;
+  /** What git and the hooks printed. */
+  output: string;
 }
 
 /** GET /api/git/notebook?path=&ref= */

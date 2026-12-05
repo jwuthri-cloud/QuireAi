@@ -2,8 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 import type { Cell, CellKind } from "../protocol/types";
 import { likeness, matchCells, movedPairs } from "./match";
 import { cellsNow, notebookDiff } from "./model";
+import { canOpen, canStage, commitLabel, headOf, listsOf, nameOf, pathsOf, pathsOfAll } from "./changes";
 import { GitStore, changeOf, folderChanged } from "./store";
-import type { GitStatus } from "./types";
+import type { Changes, FileStatus, GitStatus } from "./types";
 
 function cell(id: string, source: string, more: Partial<Cell> & { kind?: CellKind } = {}): Cell {
   return {
@@ -174,15 +175,126 @@ describe("the Git store", () => {
   });
 });
 
+function entry(path: string, status: FileStatus["status"], staged: boolean, unstaged: boolean, old: string | null = null): FileStatus {
+  return { path, status, old_path: old, staged, unstaged };
+}
+
+function repository(files: FileStatus[], more: Partial<Changes> = {}): Changes {
+  return {
+    repo: true,
+    toplevel: "/work/quire",
+    folder: "quire/",
+    branch: "main",
+    commit: "0123456789abcdef",
+    author: "Ada <ada@example.com>",
+    files,
+    staged_outside: 0,
+    ...more,
+  };
+}
+
+describe("the Git tab's repository", () => {
+  it("is read only while the tab is on show, for the file on show; a click stages there, and commits there", async () => {
+    const asked: { url: string; body: unknown }[] = [];
+    let staged = false;
+    const now = () => repository([entry("quire/a.ipynb", "modified", staged, !staged)]);
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      const body = typeof init?.body === "string" ? (JSON.parse(init.body) as { staged?: boolean }) : null;
+      asked.push({ url, body });
+      if (url === "/api/git/status") return new Response(JSON.stringify({ repo: false }));
+      if (url === "/api/git/commit") return new Response(JSON.stringify({ repo: true, commit: "def5678", output: "" }));
+      if (url === "/api/git/stage") staged = body?.staged === true;
+      return new Response(JSON.stringify(now()));
+    });
+    const urls = () => asked.map((call) => call.url);
+    const store = new GitStore();
+    await store.refresh();
+    expect(urls()).toEqual(["/api/git/status"]);
+    expect(store.getView().changes).toBeNull();
+
+    store.watch("quire/nb/a.ipynb");
+    await store.refresh();
+    expect(urls()).toContain("/api/git/changes?path=quire%2Fnb%2Fa.ipynb");
+    expect(store.getView().changes).toEqual(now());
+
+    await store.stage(["quire/a.ipynb"], true);
+    await store.refresh();
+    const sent = asked.find((call) => call.url === "/api/git/stage");
+    expect(sent?.body).toEqual({ path: "quire/nb/a.ipynb", paths: ["quire/a.ipynb"], staged: true });
+    expect(listsOf((store.getView().changes as Changes).files).staged.map((file) => file.path)).toEqual(["quire/a.ipynb"]);
+
+    expect(await store.commit("Fix the plot")).toEqual({ repo: true, commit: "def5678", output: "" });
+    expect(asked.find((call) => call.url === "/api/git/commit")?.body).toEqual({ path: "quire/nb/a.ipynb", message: "Fix the plot" });
+
+    store.unwatch();
+    asked.length = 0;
+    await store.refresh();
+    await store.stage(["quire/a.ipynb"], false); // the tab is off the page: nothing to stage in
+    expect(urls()).toEqual(["/api/git/status"]);
+    vi.unstubAllGlobals();
+  });
+
+  it("says why a file could not be staged, and keeps the list it had", async () => {
+    vi.stubGlobal("fetch", async (url: string) => {
+      if (url === "/api/git/stage") return new Response("not a file of the repository", { status: 400 });
+      return new Response(JSON.stringify(url === "/api/git/status" ? { repo: false } : repository([])));
+    });
+    const store = new GitStore();
+    store.watch("");
+    await store.refresh();
+    await store.stage(["elsewhere/b.txt"], true);
+    expect(store.getView().changesProblem).toBe("Cannot stage: 400 not a file of the repository");
+    expect(store.getView().changes).toEqual(repository([]));
+    vi.unstubAllGlobals();
+  });
+});
+
+describe("what the Git tab lists", () => {
+  const both = entry("quire/a.ipynb", "modified", true, true);
+  const moved = entry("quire/new.py", "renamed", true, false, "quire/old.py");
+  const conflict = entry("quire/c.txt", "conflicted", false, true);
+  const fresh = entry("quire/data/", "untracked", false, true);
+  const gone = entry("quire/sub/deep/gone.txt", "deleted", false, true);
+
+  it("lists a file that was edited after it was staged in both lists", () => {
+    const lists = listsOf([both, moved, conflict, fresh, gone]);
+    expect(lists.staged).toEqual([both, moved]);
+    expect(lists.unstaged).toEqual([both, conflict, fresh, gone]);
+  });
+
+  it("unstages a rename by both its names, and stages everything but a conflict", () => {
+    expect(pathsOf(moved, false)).toEqual(["quire/new.py", "quire/old.py"]);
+    expect(pathsOf(moved, true)).toEqual(["quire/new.py"]);
+    expect(canStage(conflict)).toBe(false);
+    expect(pathsOfAll([both, conflict, fresh], true)).toEqual(["quire/a.ipynb", "quire/data/"]);
+    expect(pathsOfAll([both, moved], false)).toEqual(["quire/a.ipynb", "quire/new.py", "quire/old.py"]);
+  });
+
+  it("names a row by the file, with its folder in the repository beside it", () => {
+    expect(nameOf("quire/a.ipynb", "quire/")).toEqual({ name: "a.ipynb", where: "" });
+    expect(nameOf("quire/sub/deep/gone.txt", "quire/")).toEqual({ name: "gone.txt", where: "sub/deep" });
+    expect(nameOf("quire/data/", "quire/")).toEqual({ name: "data/", where: "" });
+    expect(nameOf("sub/new dir/", "")).toEqual({ name: "new dir/", where: "sub" });
+    expect([both, fresh, gone].map(canOpen)).toEqual([true, false, false]);
+  });
+
+  it("names the repository by its folder and where HEAD is, and the button by what the commit takes", () => {
+    expect(headOf(repository([]))).toEqual({ name: "quire", where: "main" });
+    expect(headOf(repository([], { branch: null })).where).toBe("detached at 0123456");
+    expect(headOf(repository([], { branch: null, commit: null })).where).toBe("no commit yet");
+    expect([0, 1, 3].map(commitLabel)).toEqual(["Commit", "Commit 1 file", "Commit 3 files"]);
+  });
+});
+
 describe("the marks of the files", () => {
   const status: GitStatus = {
     repo: true,
     branch: "main",
     commit: "abc",
     files: [
-      { path: "a.ipynb", status: "modified", old_path: null },
-      { path: "sub/deep/b.ipynb", status: "added", old_path: null },
-      { path: "new folder/", status: "untracked", old_path: null },
+      { path: "a.ipynb", status: "modified", old_path: null, staged: false, unstaged: true },
+      { path: "sub/deep/b.ipynb", status: "added", old_path: null, staged: true, unstaged: false },
+      { path: "new folder/", status: "untracked", old_path: null, staged: false, unstaged: true },
     ],
   };
 

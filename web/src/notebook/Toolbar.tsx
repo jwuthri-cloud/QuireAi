@@ -9,6 +9,7 @@ import {
   Copy,
   FastForward,
   FolderTree,
+  GitBranch,
   ListTree,
   type LucideIcon,
   Play,
@@ -80,6 +81,7 @@ function hint(command: string): string {
 const SIDEBAR: { view: SidebarView; command: string; icon: LucideIcon }[] = [
   { view: "files", command: "view.files", icon: FolderTree },
   { view: "outline", command: "view.outline", icon: ListTree },
+  { view: "git", command: "view.git", icon: GitBranch },
 ];
 
 export function Toolbar({ state, ui, sidebar }: { state: NotebookState; ui: UiState; sidebar: SidebarView | null }) {

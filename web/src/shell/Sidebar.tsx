@@ -1,8 +1,12 @@
-/** The sidebar on the left of the notebook. It shows the files of the served folder, or the outline of the notebook. */
+/**
+ * The sidebar on the left of the notebook. It shows the files of the served folder, the outline of the
+ * notebook, or the Git changes of the repository that holds the open file.
+ */
 
 import "../styles/shell.css";
 import type { ReactNode, RefObject } from "react";
 import { commandById } from "../commands/commands";
+import { GitTab } from "../git/GitTab";
 import { Resizer } from "../lib/Resizer";
 import { FilesView } from "./FilesView";
 import { type SidebarView, useWorkspace } from "./workspace";
@@ -10,6 +14,7 @@ import { type SidebarView, useWorkspace } from "./workspace";
 const VIEWS: readonly { view: SidebarView; label: string; command: string }[] = [
   { view: "files", label: "Files", command: "view.files" },
   { view: "outline", label: "Outline", command: "view.outline" },
+  { view: "git", label: "Git", command: "view.git" },
 ];
 
 interface SidebarProps {
@@ -41,7 +46,7 @@ export function Sidebar({ view, outline, active }: SidebarProps) {
   return (
     <aside className="sidebar" aria-label="Sidebar">
       <div className="sidebar-head">
-        <div className="seg" role="tablist" aria-label="Files and outline">
+        <div className="seg" role="tablist" aria-label="Files, outline and Git">
           {VIEWS.map((entry) => (
             <button
               key={entry.view}
@@ -56,7 +61,7 @@ export function Sidebar({ view, outline, active }: SidebarProps) {
           ))}
         </div>
       </div>
-      {view === "files" || outline === null ? <FilesView active={active} /> : outline}
+      {view === "git" ? <GitTab active={active} /> : view === "files" || outline === null ? <FilesView active={active} /> : outline}
     </aside>
   );
 }

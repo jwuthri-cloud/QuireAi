@@ -134,15 +134,19 @@ def test_parse_status_reads_every_kind_of_record():
         "1 M. N... 100644 100644 100644 aaaa bbbb outside.ipynb",
         "",
     ]
-    branch, commit, files = git.parse_status("\0".join(records).encode(), "top/")
-    assert (branch, commit) == (None, None)
-    assert [(entry.path, entry.status, entry.old_path) for entry in files] == [
-        ("a b.ipynb", "modified", None),
-        ("new.ipynb", "renamed", "old.ipynb"),
-        ("in.ipynb", "renamed", None),  # it came from outside the served folder
-        ("both.ipynb", "conflicted", None),
-        ("new dir/", "untracked", None),
+    served = git.Place(Path("/repo"), "", "top/")
+    read = git.parse_status("\0".join(records).encode(), served.page)
+    assert (read.branch, read.commit) == (None, None)
+    assert [
+        (entry.path, entry.status, entry.old_path, entry.staged, entry.unstaged) for entry in read.files
+    ] == [
+        ("a b.ipynb", "modified", None, False, True),
+        ("new.ipynb", "renamed", "old.ipynb", True, False),
+        ("in.ipynb", "renamed", None, True, False),  # it came from outside the served folder
+        ("both.ipynb", "conflicted", None, False, True),
+        ("new dir/", "untracked", None, False, True),
     ]
+    assert read.staged_outside == 1  # outside.ipynb is staged, and the page cannot name it
 
 
 def test_a_path_outside_the_folder_is_refused(repo):
@@ -284,3 +288,174 @@ def test_a_filter_command_from_elsewhere_is_not_on(repo):
     state = git.filter_state(repo)
     assert (state.on, state.clean) == (False, "cat")
     assert git.set_filter(repo, True).clean == state.command
+
+
+def state(root: Path, relative: str = "") -> dict[str, tuple[str, bool, bool]]:
+    found = git.changes(root, relative)
+    assert found is not None
+    return {entry.path: (entry.status, entry.staged, entry.unstaged) for entry in found.files}
+
+
+@pytest.fixture
+def own_config(tmp_path, monkeypatch):
+    """A commit is the user's own git, with the user's config. Here that is one file in a temp home: a
+    name and an email, and nothing of the machine's own (its global hooks, its signing)."""
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / ".gitconfig").write_text("[user]\n\tname = Test Person\n\temail = test@example.com\n")
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(home / "xdg"))
+
+
+def write_hook(repo: Path, name: str, body: str) -> None:
+    path = repo / ".git" / "hooks" / name
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(f"#!/bin/sh\n{body}\n")
+    path.chmod(0o755)
+
+
+def test_changes_says_what_is_staged_and_what_is_not(repo):
+    for name in ("staged.txt", "both.txt", "edited.txt", "gone.txt"):
+        (repo / name).write_text("one\n")
+    commit_all(repo)
+    (repo / "staged.txt").write_text("two\n")
+    (repo / "both.txt").write_text("two\n")
+    run_git(repo, "add", "staged.txt", "both.txt")
+    (repo / "both.txt").write_text("three\n")
+    (repo / "edited.txt").write_text("two\n")
+    (repo / "gone.txt").unlink()
+    (repo / "new.txt").write_text("new\n")
+
+    found = git.changes(repo)
+    assert found is not None
+    assert (found.branch, found.toplevel, found.folder, found.staged_outside) == ("main", str(repo), "", 0)
+    assert state(repo) == {
+        "staged.txt": ("modified", True, False),
+        "both.txt": ("modified", True, True),
+        "edited.txt": ("modified", False, True),
+        "gone.txt": ("deleted", False, True),
+        "new.txt": ("untracked", False, True),
+    }
+
+
+def test_stage_and_unstage_also_before_the_first_commit(repo):
+    (repo / "a.txt").write_text("one\n")
+    (repo / "*.txt").write_text("a name, not a pattern\n")
+    (repo / "dir").mkdir()
+    (repo / "dir" / "b c.txt").write_text("one\n")
+    untracked = ("untracked", False, True)
+    assert state(repo) == {"a.txt": untracked, "*.txt": untracked, "dir/": untracked}
+
+    git.stage(repo, "", ["*.txt", "dir/"], True)
+    added = ("added", True, False)
+    assert state(repo) == {"a.txt": untracked, "*.txt": added, "dir/b c.txt": added}
+    git.stage(repo, "", ["dir/b c.txt"], False)
+    assert state(repo) == {"a.txt": untracked, "*.txt": added, "dir/": untracked}
+
+    commit_all(repo)
+    (repo / "a.txt").unlink()
+    git.stage(repo, "", ["a.txt"], True)  # a file that is gone: its deletion is staged
+    assert state(repo) == {"a.txt": ("deleted", True, False)}
+    git.stage(repo, "", ["a.txt"], False)
+    assert state(repo) == {"a.txt": ("deleted", False, True)}
+
+    for bad in ("../a.txt", "/etc/passwd", ""):
+        with pytest.raises(PathError):
+            git.stage(repo, "", [bad], True)
+
+
+def test_stage_runs_the_clean_filter_and_no_hook(repo, tmp_path):
+    (repo / "a.txt").write_text("one\n")
+    commit_all(repo)
+    filter_ran = tmp_path / "filter-ran"
+    hook_ran = tmp_path / "hook-ran"
+    hooks = tmp_path / "hooks"
+    hooks.mkdir()
+    marker_script(hooks, hook_ran).rename(hooks / "post-index-change")
+    script = marker_script(tmp_path, filter_ran)
+    append_config(repo, f'[filter "mine"]\n\tclean = {script}\n[core]\n\thooksPath = {hooks}\n')
+    (repo / ".git" / "info").mkdir(exist_ok=True)
+    (repo / ".git" / "info" / "attributes").write_text("* filter=mine\n")
+    (repo / "a.txt").write_text("two\n")
+
+    assert state(repo) == {"a.txt": ("modified", False, True)}
+    assert not filter_ran.exists()  # reading the changes runs nothing
+    git.stage(repo, "", ["a.txt"], True)
+    assert state(repo) == {"a.txt": ("modified", True, False)}
+    assert filter_ran.exists() and not hook_ran.exists()
+
+
+def test_a_served_folder_that_holds_repositories(tmp_path):
+    served = (tmp_path / "served").resolve()
+    (served / "one" / "sub").mkdir(parents=True)
+    (served / "two").mkdir()
+    for name in ("one", "two"):
+        run_git(served / name, "init", "-q", "-b", name, ".")
+    (served / "one" / "sub" / "a.ipynb").write_text("one\n")
+    commit_all(served / "one")
+    (served / "one" / "sub" / "a.ipynb").write_text("two\n")
+    (served / "two" / "b.txt").write_text("new\n")
+    (served / "loose.txt").write_text("in no repository\n")
+
+    assert git.status(served) is None
+    assert git.changes(served) is None and git.changes(served, "loose.txt") is None
+    one = git.changes(served, "one/sub/a.ipynb")
+    assert one is not None and (one.branch, one.toplevel, one.folder) == ("one", str(served / "one"), "one/")
+    assert state(served, "one/sub/a.ipynb") == {"one/sub/a.ipynb": ("modified", False, True)}
+    assert state(served, "one/sub/gone/x.ipynb") == state(
+        served, "one"
+    )  # a file that is gone has its repository
+    assert state(served, "two") == {"two/b.txt": ("untracked", False, True)}
+    assert git.show(served, "one/sub/a.ipynb") == b"one\n"
+    assert git.strips_outputs(served, "one/sub/a.ipynb") is False
+    with pytest.raises(git.GitError):
+        git.show(served, "loose.txt")
+
+    git.stage(served, "one", ["one/sub/a.ipynb"], True)
+    assert state(served, "one") == {"one/sub/a.ipynb": ("modified", True, False)}
+    with pytest.raises(PathError):
+        git.stage(served, "one", ["two/b.txt"], True)  # a file of another repository
+    with pytest.raises(git.GitError):
+        git.stage(served, "", ["loose.txt"], True)
+
+
+def test_what_is_staged_outside_the_served_folder_is_counted(repo):
+    (repo / "sub").mkdir()
+    (repo / "sub" / "in.txt").write_text("one\n")
+    (repo / "out.txt").write_text("one\n")
+    commit_all(repo)
+    (repo / "sub" / "in.txt").write_text("two\n")
+    (repo / "out.txt").write_text("two\n")
+    run_git(repo, "add", "out.txt")
+
+    found = git.changes(repo / "sub")
+    assert found is not None and (found.toplevel, found.folder, found.staged_outside) == (str(repo), "", 1)
+    assert state(repo / "sub") == {"in.txt": ("modified", False, True)}
+    git.stage(repo / "sub", "", ["in.txt"], True)
+    assert run_git(repo, "diff", "--cached", "--name-only").split() == ["out.txt", "sub/in.txt"]
+
+
+def test_commit_runs_the_hooks_and_answers_what_git_said(own_config, repo, tmp_path):
+    (repo / "a.txt").write_text("one\n")
+    found = git.changes(repo)
+    assert found is not None and found.author == "Test Person <test@example.com>"
+    nothing = git.commit(repo, "", "first")
+    assert nothing.commit is None and nothing.output != ""  # nothing is staged, and git says so
+
+    git.stage(repo, "", ["a.txt"], True)
+    hook_ran = tmp_path / "hook-ran"
+    write_hook(repo, "pre-commit", f"touch '{hook_ran}'\necho 'the hook says no'\nexit 1")
+    refused = git.commit(repo, "", "first")
+    assert refused.commit is None and "the hook says no" in refused.output
+    assert hook_ran.exists()
+    after = git.changes(repo)
+    assert after is not None and after.commit is None  # no commit was made
+
+    # A hook that calls git with a pattern: git must reach it as the user set it up.
+    write_hook(repo, "pre-commit", "git diff --cached --name-only -- '*.txt' > .git/seen-by-the-hook")
+    made = git.commit(repo, "", "first\n\nWith a body.\n")
+    assert made.commit is not None and made.commit == run_git(repo, "rev-parse", "--short", "HEAD").strip()
+    assert run_git(repo, "log", "-1", "--format=%an <%ae>").strip() == "Test Person <test@example.com>"
+    assert run_git(repo, "log", "-1", "--format=%B").strip() == "first\n\nWith a body."
+    assert (repo / ".git" / "seen-by-the-hook").read_text().split() == ["a.txt"]
+    assert state(repo) == {}

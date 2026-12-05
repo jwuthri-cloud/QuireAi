@@ -149,6 +149,9 @@ export function FilePage({ path, file, active }: FilePageProps) {
       } else if (key === "e" && event.shiftKey) {
         event.preventDefault();
         workspace.setSidebar(workspace.getView().sidebar === null ? "files" : null);
+      } else if (key === "g" && event.shiftKey) {
+        event.preventDefault();
+        workspace.setSidebar(workspace.getView().sidebar === "git" ? null : "git");
       }
     };
     document.addEventListener("keydown", onKey);

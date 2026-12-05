@@ -17,7 +17,7 @@ import { type Tabs, closeTab, keepExisting, openTab, parseStored, pathOfUrl, res
 import { folderOf } from "./tree";
 
 /** The views of the sidebar on the left of the notebook. */
-export type SidebarView = "files" | "outline";
+export type SidebarView = "files" | "outline" | "git";
 
 export interface WorkspaceView {
   tabs: Tabs;
@@ -66,7 +66,7 @@ function write(key: string, value: string): void {
 function storedSidebar(): SidebarView | null {
   const value = read(SIDEBAR_KEY);
   if (value === "hidden") return null;
-  return value === "outline" ? "outline" : "files";
+  return value === "outline" || value === "git" ? value : "files";
 }
 
 export class Workspace {
@@ -75,7 +75,7 @@ export class Workspace {
   /** The open files that are not notebooks, with their unsaved edits. */
   private readonly documents = new Map<string, FileDocument>();
   private readonly listeners = new Set<() => void>();
-  /** The Git state of the served folder: the branch, the changed files, the diff on show. */
+  /** The Git state: the served folder's branch and changed files, the diff on show, the Git tab's repository. */
   readonly git = new GitStore();
 
   private constructor(

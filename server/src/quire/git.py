@@ -1,14 +1,23 @@
-"""Git, for the served folder: which files changed, the committed text of a notebook, and the one change
-Quire makes to a repository, the clean filter that keeps outputs out of commits.
+"""Git, for the served folder: which files changed, the committed text of a notebook, the clean filter
+that keeps outputs out of commits, and the two things the user does from the Git tab: stage and commit.
 
 The served folder may be a repository from someone else, and a repository's own config can make git run
 programs: a fsmonitor hook, hooks, filter drivers, external diff and textconv drivers, a pager, the
 transport of a lazy fetch. Every call goes through `_run`, which closes each of these (see SAFE_CONFIG,
 `_environment` and `_filter_overrides`). Quire runs no `diff`, `log` or `show`, the commands that use
 external diff and textconv drivers: it reads blobs with `cat-file` and trees with `ls-tree`, which apply
-neither. It runs no command that runs hooks (commit, checkout, merge, push...).
+neither.
 
-Git missing, or the folder not in a repository: `repository` is None, and the page shows no Git parts.
+Two calls are the user's own git, and run only on a click in the Git tab. `stage` runs `add`, which
+runs the clean filter of each file it stages: what goes into the commit must be what the repository's
+own setup makes of the file (Git LFS, Quire's own filter). `commit` runs the repository's hooks, with
+the config of the repository and of the user as they are: a pre-commit check (a secret scanner, a
+linter) must not be skipped because the commit came from Quire. Nothing else runs hooks: Quire has no
+checkout, merge, pull or push.
+
+The served folder need not be the repository: it may lie inside one, or hold several. `place` finds the
+repository that holds a path, and names files both ways. Git missing, or no repository there:
+`repository` and `place` are None, and the page shows no Git parts.
 """
 
 import os
@@ -17,15 +26,19 @@ import shlex
 import shutil
 import subprocess
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
 from pydantic import BaseModel
 
-from .files import inside
+from .files import PathError, inside, normal
 
 TIMEOUT_S = 10.0
+# `add` reads each file it stages and runs its clean filter; `commit` runs the repository's hooks.
+STAGE_TIMEOUT_S = 60.0
+COMMIT_TIMEOUT_S = 300.0
 
 # The clean filter that `quire strip` provides, and the line that applies it to every notebook.
 FILTER = "quire-strip"
@@ -49,6 +62,20 @@ SAFE_CONFIG: tuple[tuple[str, str], ...] = (
     ("submodule.recurse", "false"),
 )
 
+# `status` as every caller asks for it: one record per changed file, an untracked folder as one entry.
+STATUS = (
+    "status",
+    "--porcelain=v2",
+    "-z",
+    "--branch",
+    "--no-ahead-behind",
+    "--untracked-files=normal",
+    "--ignore-submodules=all",
+)
+
+# `git var GIT_AUTHOR_IDENT`: "Name <email> 1700000000 +0100".
+IDENT = re.compile(r"(?P<who>.+ <.*>) \d+ [+-]\d{4}")
+
 Change = Literal["modified", "added", "deleted", "renamed", "untracked", "conflicted"]
 
 
@@ -64,6 +91,8 @@ class FileStatus(BaseModel):
     path: str  # relative to the served folder; an untracked folder ends with "/" and covers all it holds
     status: Change
     old_path: str | None = None  # where a renamed file was, when that is inside the served folder
+    staged: bool  # it has a change in the index: the next commit takes that change
+    unstaged: bool  # it has a change that is not in the index: an edit since it was staged, or never staged
 
 
 class Status(BaseModel):
@@ -73,6 +102,27 @@ class Status(BaseModel):
     branch: str | None  # None when HEAD is detached
     commit: str | None  # the commit HEAD names; None before the first commit
     files: list[FileStatus]
+
+
+class Changes(BaseModel):
+    """GET /api/git/changes: the repository that holds a path, and what a commit there would take."""
+
+    repo: Literal[True] = True
+    toplevel: str  # the repository's folder
+    folder: str  # that folder as the page names it, when it is inside the served folder: "" or "a/b/"
+    branch: str | None  # None when HEAD is detached
+    commit: str | None  # the commit HEAD names; None before the first commit
+    author: str | None  # "Name <email>", as git would sign a commit made now; None when it has neither
+    files: list[FileStatus]  # every changed or untracked file of the repository that the page can name
+    staged_outside: int  # staged files outside the served folder: a commit takes them too
+
+
+class Committed(BaseModel):
+    """POST /api/git/commit: the new commit, or why git made none (a hook said no, nothing is staged)."""
+
+    repo: Literal[True] = True
+    commit: str | None  # the short hash of the new commit; None when git made none
+    output: str  # what git and the hooks printed
 
 
 class FilterState(BaseModel):
@@ -93,7 +143,40 @@ class FilterState(BaseModel):
 @dataclass(frozen=True)
 class Repository:
     toplevel: Path
-    prefix: str  # the served folder inside the repository: "" or "a/b/"
+    prefix: str  # the folder git ran in, inside the repository: "" or "a/b/"
+
+
+@dataclass(frozen=True)
+class Place:
+    """A repository, and how the page and git name its files: the page from the served folder, git from
+    the repository's top. The repository lies inside the served folder (`lead` is its folder there), or
+    the served folder inside the repository (`cut` is its folder there). At least one of the two is ""."""
+
+    toplevel: Path
+    lead: str
+    cut: str
+
+    def page(self, path: str) -> str | None:
+        """A path of the repository as the page names it; None when it is outside the served folder."""
+        if not path.startswith(self.cut) or path == self.cut:
+            return None
+        return self.lead + path[len(self.cut) :]
+
+    def git(self, path: str) -> str:
+        """A file as the page names it (checked with `inside` by the caller), as git names it."""
+        if path == "" or not path.startswith(self.lead) or path == self.lead:
+            raise PathError(f"not a file of the repository {self.toplevel}: {path!r}")
+        return self.cut + path[len(self.lead) :]
+
+
+@dataclass(frozen=True)
+class Parsed:
+    """What `parse_status` reads."""
+
+    branch: str | None
+    commit: str | None
+    files: list[FileStatus]
+    staged_outside: int  # staged files that the page cannot name
 
 
 def strip_command() -> str:
@@ -102,13 +185,19 @@ def strip_command() -> str:
     return f"{shlex.quote(sys.executable)} -m quire strip"
 
 
-def _environment(overrides: list[tuple[str, str]]) -> dict[str, str]:
+def _environment(overrides: list[tuple[str, str]] | None) -> dict[str, str]:
     """The environment of a git call. GIT_* from Quire's own environment is dropped (GIT_DIR or
     GIT_WORK_TREE would point git at another repository), and the config of `overrides` is given the
-    way that has no parsing (unlike `-c key=value`, a key may hold "=" here)."""
+    way that has no parsing (unlike `-c key=value`, a key may hold "=" here).
+
+    `overrides` None is the user's own git (see `commit`): no config is given, so the repository's and
+    the user's hold in full. Git hands its environment on to the hooks it starts, and a hook that calls
+    git must find git as the user set it up."""
     env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
-    env["GIT_OPTIONAL_LOCKS"] = "0"  # `status` does not write the index: no lock, no index hook
     env["GIT_TERMINAL_PROMPT"] = "0"  # never wait for a password
+    if overrides is None:
+        return env
+    env["GIT_OPTIONAL_LOCKS"] = "0"  # `status` does not write the index: no lock, no index hook
     env["GIT_NO_LAZY_FETCH"] = "1"  # never fetch a missing object (see protocol.allow above)
     env["GIT_CONFIG_COUNT"] = str(len(overrides))
     for index, (key, value) in enumerate(overrides):
@@ -118,26 +207,36 @@ def _environment(overrides: list[tuple[str, str]]) -> dict[str, str]:
 
 
 def _run(
-    root: Path, args: list[str], *, config: list[tuple[str, str]] | None = None, check: bool = True
+    root: Path,
+    args: list[str],
+    *,
+    config: list[tuple[str, str]] | None = None,
+    check: bool = True,
+    timeout: float = TIMEOUT_S,
+    stdin: bytes | None = None,
+    own: bool = False,
 ) -> subprocess.CompletedProcess[bytes]:
-    """Runs git in `root` with an argument list (no shell), the safe config and a time limit."""
+    """Runs git in `root` with an argument list (no shell) and a time limit. With the safe config,
+    unless `own`: that is the user's own git, with no config from Quire (see `_environment`)."""
     git = shutil.which("git")
     if git is None:
         raise GitError("git is not installed")
     # --no-pager: a pager is a program. --literal-pathspecs: a path is a path, never a glob or :(magic).
-    command = [git, "--no-pager", "--literal-pathspecs", *args]
+    # Git hands --literal-pathspecs on to the hooks it starts, where a pattern must stay a pattern: an
+    # `own` call has none, and takes no path from the page.
+    command = [git, "--no-pager", *([] if own else ["--literal-pathspecs"]), *args]
     try:
         done = subprocess.run(
             command,
             cwd=root,
-            env=_environment([*SAFE_CONFIG, *(config or [])]),
-            stdin=subprocess.DEVNULL,
+            env=_environment(None if own else [*SAFE_CONFIG, *(config or [])]),
+            input=b"" if stdin is None else stdin,  # never the server's own input
             capture_output=True,
-            timeout=TIMEOUT_S,
+            timeout=timeout,
             check=False,
         )
     except subprocess.TimeoutExpired as error:
-        raise GitError(f"git {args[0]} took longer than {TIMEOUT_S:.0f} s") from error
+        raise GitError(f"git {args[0]} took longer than {timeout:.0f} s") from error
     if check and done.returncode != 0:
         reason = done.stderr.decode("utf-8", "replace").strip() or f"exit code {done.returncode}"
         raise GitError(f"git {args[0]} failed: {reason}")
@@ -156,6 +255,25 @@ def repository(root: Path) -> Repository | None:
     if len(lines) < 3 or lines[0] != "true":
         return None  # inside .git, or a bare repository
     return Repository(toplevel=Path(lines[1]), prefix=lines[2])
+
+
+def place(root: Path, relative: str = "") -> Place | None:
+    """The repository that holds the path `relative` from the page (checked with `inside`). Git looks
+    for it from the nearest folder that exists at or above that path, so a file that is gone still has
+    its repository. None: no repository there."""
+    home = inside(root, relative)
+    while not home.is_dir():
+        home = home.parent  # `root` is a folder, and `home` is inside it: this ends there at the latest
+    repo = repository(home)
+    if repo is None:
+        return None
+    here = home.relative_to(root).as_posix()
+    here = "" if here == "." else f"{here}/"
+    if here.endswith(repo.prefix):
+        return Place(repo.toplevel, here[: len(here) - len(repo.prefix)], "")
+    if repo.prefix.endswith(here):
+        return Place(repo.toplevel, "", repo.prefix[: len(repo.prefix) - len(here)])
+    return None  # a symbolic link on the way: git and the page name this folder in two ways
 
 
 def _filter_drivers(root: Path) -> dict[str, set[str]]:
@@ -204,18 +322,21 @@ def _change(line: str) -> Change:
     return "added" if xy[0] == "A" else "modified"
 
 
-def parse_status(data: bytes, prefix: str) -> tuple[str | None, str | None, list[FileStatus]]:
-    """(branch, commit, files) from `git status --porcelain=v2 -z --branch`.
+def parse_status(data: bytes, local: Callable[[str], str | None]) -> Parsed:
+    """Reads `git status --porcelain=v2 -z --branch`.
 
     With -z git quotes no path: spaces, quotes and non-ASCII come as they are. Paths are relative to
-    the repository; `prefix` (the served folder in it) is cut off, and paths outside it are left out.
+    the repository; `local` gives each one the name the page has for it, or None for a file the page
+    cannot name (outside the served folder). Those are left out, and counted when they are staged.
     """
     branch: str | None = None
     commit: str | None = None
     files: list[FileStatus] = []
+    outside = 0
 
-    def local(path: str) -> str | None:
-        return path[len(prefix) :] if path.startswith(prefix) and path != prefix else None
+    def flags(line: str) -> dict[str, bool]:
+        xy = line.split(" ", 2)[1]  # index and working tree; "." is unchanged
+        return {"staged": xy[0] != ".", "unstaged": xy[1] != "."}
 
     fields = data.decode("utf-8", "replace").split("\0")
     index = 0
@@ -231,7 +352,9 @@ def parse_status(data: bytes, prefix: str) -> tuple[str | None, str | None, list
         elif line.startswith("1 "):
             path = local(line.split(" ", 8)[8])
             if path is not None:
-                files.append(FileStatus(path=path, status=_change(line)))
+                files.append(FileStatus(path=path, status=_change(line), **flags(line)))
+            elif flags(line)["staged"]:
+                outside += 1
         elif line.startswith("2 "):
             parts = line.split(" ", 9)
             old = fields[index]  # with -z the old path is the next field
@@ -239,16 +362,18 @@ def parse_status(data: bytes, prefix: str) -> tuple[str | None, str | None, list
             path = local(parts[9])
             if path is not None:
                 status: Change = "renamed" if parts[8].startswith("R") else "added"  # C: a copy
-                files.append(FileStatus(path=path, status=status, old_path=local(old)))
+                files.append(FileStatus(path=path, status=status, old_path=local(old), **flags(line)))
+            elif flags(line)["staged"]:
+                outside += 1
         elif line.startswith("u "):
             path = local(line.split(" ", 10)[10])
             if path is not None:
-                files.append(FileStatus(path=path, status="conflicted"))
+                files.append(FileStatus(path=path, status="conflicted", staged=False, unstaged=True))
         elif line.startswith("? "):
             path = local(line[2:])
             if path is not None:
-                files.append(FileStatus(path=path, status="untracked"))
-    return branch, commit, files
+                files.append(FileStatus(path=path, status="untracked", staged=False, unstaged=True))
+    return Parsed(branch, commit, files, outside)
 
 
 def status(root: Path, folder: str = "") -> Status | None:
@@ -260,23 +385,82 @@ def status(root: Path, folder: str = "") -> Status | None:
     if repo is None:
         return None
     spec = target.relative_to(root).as_posix()
-    done = _run(
-        root,
-        [
-            "status",
-            "--porcelain=v2",
-            "-z",
-            "--branch",
-            "--no-ahead-behind",
-            "--untracked-files=normal",
-            "--ignore-submodules=all",
-            "--",
-            spec,
-        ],
-        config=_filter_overrides(root),
+    done = _run(root, [*STATUS, "--", spec], config=_filter_overrides(root))
+    read = parse_status(done.stdout, Place(repo.toplevel, "", repo.prefix).page)
+    return Status(branch=read.branch, commit=read.commit, files=read.files)
+
+
+def _within(root: Path, relative: str) -> Place:
+    where = place(root, relative)
+    if where is None:
+        raise GitError(f"{relative or root} is not in a Git repository")
+    return where
+
+
+def _author(top: Path) -> str | None:
+    """Who git would name on a commit made in `top` now, as "Name <email>". None when git has no name
+    or email and will not guess one."""
+    done = _run(top, ["var", "GIT_AUTHOR_IDENT"], check=False)
+    found = IDENT.fullmatch(done.stdout.decode("utf-8", "replace").strip())
+    return found["who"] if done.returncode == 0 and found is not None else None
+
+
+def changes(root: Path, relative: str = "") -> Changes | None:
+    """The repository that holds the path `relative` (checked with `inside`): its branch, who a commit
+    would be signed as, and every changed or untracked file in it, each staged, not staged or both.
+    None when there is no repository there."""
+    where = place(root, relative)
+    if where is None:
+        return None
+    done = _run(where.toplevel, [*STATUS], config=_filter_overrides(where.toplevel))
+    read = parse_status(done.stdout, where.page)
+    return Changes(
+        toplevel=str(where.toplevel),
+        folder=where.lead,
+        branch=read.branch,
+        commit=read.commit,
+        author=_author(where.toplevel),
+        files=read.files,
+        staged_outside=read.staged_outside,
     )
-    branch, commit, files = parse_status(done.stdout, repo.prefix)
-    return Status(branch=branch, commit=commit, files=files)
+
+
+def stage(root: Path, relative: str, paths: list[str], on: bool) -> None:
+    """Puts the files `paths` into the next commit of the repository that holds `relative`, or takes
+    them out of it again. Each path is one the page has (checked with `inside`); a folder stands for
+    all it holds. The files in the folder are not touched, only the index.
+
+    On: `git add`, which runs the clean filter of each file, as it does in a terminal (see the top of
+    this file). Off: `git reset`, which also works before the first commit. Neither runs a hook.
+    """
+    where = _within(root, relative)
+    specs: list[str] = []
+    for path in paths:
+        inside(root, path)
+        specs.append(where.git(normal(path)))
+    command = ["add", "--", *specs] if on else ["reset", "-q", "--", *specs]
+    _run(where.toplevel, command, timeout=STAGE_TIMEOUT_S)
+
+
+def commit(root: Path, relative: str, message: str) -> Committed:
+    """Commits what is staged in the repository that holds `relative`, with `message`. This is the
+    user's own `git commit`: the repository's hooks run, and its config and the user's hold as they
+    are (see the top of this file). Git may say no, with a reason: that is an answer, not an error."""
+    where = _within(root, relative)
+    done = _run(
+        where.toplevel,
+        ["commit", "--file=-"],
+        check=False,
+        timeout=COMMIT_TIMEOUT_S,
+        stdin=message.encode("utf-8"),
+        own=True,
+    )
+    printed = [part.decode("utf-8", "replace").strip() for part in (done.stdout, done.stderr)]
+    output = "\n".join(part for part in printed if part)
+    if done.returncode != 0:
+        return Committed(commit=None, output=output or f"git commit failed: exit code {done.returncode}")
+    head = _run(where.toplevel, ["rev-parse", "--short", "HEAD"]).stdout.decode().strip()
+    return Committed(commit=head, output=output)
 
 
 def check_ref(ref: str) -> str:
@@ -288,19 +472,19 @@ def check_ref(ref: str) -> str:
 def show(root: Path, relative: str, ref: str = "HEAD") -> bytes | None:
     """The committed bytes of the file `relative` (checked with `inside`) at `ref`, or None when the file
     is not in that commit, or when `ref` is HEAD and there is no commit yet. Raises RefError for a ref
-    that is not valid or names no commit, and GitError when `root` is not in a repository."""
-    path = inside(root, relative)
+    that is not valid or names no commit, and GitError when the file is not in a repository."""
+    inside(root, relative)
     check_ref(ref)
-    if repository(root) is None:
-        raise GitError(f"{root} is not in a Git repository")
-    resolved = _run(root, ["rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"], check=False)
+    where = _within(root, relative)
+    top = where.toplevel
+    resolved = _run(top, ["rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"], check=False)
     if resolved.returncode != 0:
         if ref == "HEAD":
             return None
         raise RefError(f"no commit named {ref!r}")
     commit = resolved.stdout.decode().strip()
-    # ls-tree takes paths relative to the current folder, which is `root`.
-    listed = _run(root, ["ls-tree", "-z", commit, "--", path.relative_to(root).as_posix()]).stdout
+    # ls-tree takes paths relative to the current folder, which is the repository's top.
+    listed = _run(top, ["ls-tree", "-z", commit, "--", where.git(normal(relative))]).stdout
     entry = listed.split(b"\0", 1)[0]
     if not entry:
         return None
@@ -308,15 +492,16 @@ def show(root: Path, relative: str, ref: str = "HEAD") -> bytes | None:
     _mode, kind, blob = mode_type_hash.decode().split(" ")
     if kind != "blob":
         return None  # a folder or a submodule
-    return _run(root, ["cat-file", "blob", blob]).stdout
+    return _run(top, ["cat-file", "blob", blob]).stdout
 
 
 def strips_outputs(root: Path, relative: str) -> bool:
-    """Quire's clean filter is on and applies to the file `relative`: its commits have no outputs."""
-    path = inside(root, relative)
-    if not filter_state(root).on:
+    """Quire's clean filter is on in the repository that holds the file `relative`, and applies to it:
+    its commits have no outputs."""
+    where = place(root, relative)
+    if where is None or not filter_state(where.toplevel).on:
         return False
-    done = _run(root, ["check-attr", "-z", "filter", "--", path.relative_to(root).as_posix()])
+    done = _run(where.toplevel, ["check-attr", "-z", "filter", "--", where.git(normal(relative))])
     fields = done.stdout.split(b"\0")  # path, attribute, value
     return len(fields) >= 3 and fields[2].decode("utf-8", "replace") == FILTER
 
@@ -364,8 +549,7 @@ def _write_atomic(path: Path, text: str) -> None:
 
 
 def set_filter(root: Path, on: bool) -> FilterState:
-    """Turns Quire's clean filter on or off in the repository of `root`. This is the only write Quire
-    makes to a repository, and only on the user's click.
+    """Turns Quire's clean filter on or off in the repository of `root`, and only on the user's click.
 
     On: `git config --local filter.quire-strip.clean <command>`, and ATTRIBUTES_LINE added to
     .git/info/attributes. Off: `git config --local --remove-section filter.quire-strip`, and that line
