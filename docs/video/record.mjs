@@ -138,7 +138,7 @@ const scenes = [
   {
     id: "cells",
     title: "Cells and keys",
-    line: "Code, text and raw cells. Jupyter's keys: Shift+Enter runs, b adds, m makes text.",
+    line: "Jupyter's keys: Shift+Enter runs, b adds, m makes text. Each run shows how long it took and when.",
     async run() {
       await click(cells().nth(1), 300);
       await key("Escape");
@@ -153,6 +153,8 @@ const scenes = [
       await pause(300);
       await typeCode(['sales["revenue"] = sales["qty"] * sales["price"]', 'sales.groupby("item")["revenue"].sum().round(2)']);
       await key("Shift+Enter");
+      await pause(900);
+      await moveOver(cells().nth(3).locator(".run-info")); // how long the run took, and when
       await pause(1800);
       await key("Escape");
       await pause(400);
