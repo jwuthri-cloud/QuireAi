@@ -278,6 +278,40 @@
   color: var(--ink-3);
   user-select: none;
 }
+/* a file's changes: every hunk in one block that scrolls both ways, each line with its two numbers */
+.git-path {
+  overflow-wrap: anywhere;
+}
+.git-note--warn {
+  color: var(--warn);
+}
+.git-file-lines {
+  display: inline-block;
+  min-width: 100%;
+  vertical-align: top;
+  border-radius: var(--r-sm);
+  background: var(--bg-2);
+}
+.git-file-lines .git-lines {
+  margin: 0;
+  overflow: visible;
+  background: none;
+}
+.git-no {
+  display: inline-block;
+  width: 5ch;
+  margin-right: 1ch;
+  text-align: right;
+  color: var(--ink-3);
+  user-select: none;
+}
+.git-skip {
+  margin: 0;
+  padding: 3px 10px;
+  background: var(--surface-1);
+  font-size: var(--t-xs);
+  color: var(--ink-3);
+}
 .git-flags {
   display: flex;
   flex-wrap: wrap;

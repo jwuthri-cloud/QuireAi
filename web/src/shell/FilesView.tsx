@@ -6,7 +6,7 @@
 
 import { BookOpen, ChevronRight, FilePlus, Folder, FolderOpen, NotebookText, RefreshCw } from "lucide-react";
 import { type CSSProperties, type FormEvent, useEffect, useId, useMemo, useState, useSyncExternalStore } from "react";
-import { GitBar, GitFileMark, GitFolderMark, GitMark, useGitView } from "../git/GitParts";
+import { GitBar, GitFolderMark, GitMark, useGitView } from "../git/GitParts";
 import { changeOf, folderChanged } from "../git/store";
 import { dotClass, kernelText } from "../notebook/kernelDot";
 import type { KernelState } from "../protocol/types";
@@ -155,8 +155,7 @@ export function FilesView({ active }: { active: boolean }) {
                   )}
                   {folderMark && <GitFolderMark />}
                 </button>
-                {change !== null &&
-                  (entry.kind === "notebook" ? <GitMark path={entry.path} change={change} /> : <GitFileMark path={entry.path} change={change} />)}
+                {change !== null && <GitMark path={entry.path} change={change} />}
                 {row.loading && <p className="files-loading" style={{ "--depth": row.depth + 1 } as CSSProperties}>Loading…</p>}
               </li>
             );

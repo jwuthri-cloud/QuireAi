@@ -7,8 +7,11 @@
 import "../styles/shell.css";
 import { X } from "lucide-react";
 import { useEffect, useRef } from "react";
+import { FileDiff } from "../git/FileDiff";
+import { useGitView } from "../git/GitParts";
 import { ThemeMenu } from "../lib/ThemeMenu";
 import { NotebookPage } from "../notebook/NotebookPage";
+import { isUnsaved } from "./fileDocument";
 import { FilePage } from "./FilePage";
 import { isNotebookPath } from "./fileKinds";
 import { Sidebar, SidebarResizer } from "./Sidebar";
@@ -54,6 +57,9 @@ function WindowNotice({ text }: { text: string }) {
 function Pages() {
   const workspace = useWorkspace();
   const { tabs, notice } = useWorkspaceView();
+  const { diff } = useGitView();
+  // A notebook shows its own changes, cell by cell, on its page. A file that is gone has no page.
+  const fileDiff = diff !== null && !isNotebookPath(diff) ? diff : null;
   return (
     <>
       <div className="shell">
@@ -69,6 +75,14 @@ function Pages() {
           )
         )}
       </div>
+      {fileDiff !== null && (
+        <FileDiff
+          key={fileDiff}
+          path={fileDiff}
+          unsaved={tabs.open.includes(fileDiff) && isUnsaved(workspace.file(fileDiff).getView())}
+          onClose={() => workspace.git.closeDiff()}
+        />
+      )}
       {notice !== null && <WindowNotice text={notice} />}
     </>
   );

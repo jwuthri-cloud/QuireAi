@@ -6,8 +6,10 @@
  */
 
 import "../styles/file.css";
-import { Save } from "lucide-react";
+import { GitCompare, Save } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { changedFile } from "../git/fileChanges";
+import { useGitView } from "../git/GitParts";
 import { ThemeMenu } from "../lib/ThemeMenu";
 import { type FileDocument, type FileStatus, type FileView, fileStatus, isUnsaved } from "./fileDocument";
 import { formatBytes, lineSeparatorOf, viewerOf } from "./fileKinds";
@@ -29,8 +31,10 @@ const STATUS_TEXT: Record<FileStatus, string> = {
 };
 
 function FileBar({ file, view }: { file: FileDocument; view: FileView }) {
+  const workspace = useWorkspace();
   const status = fileStatus(view);
   const text = view.info?.kind === "text";
+  const changed = changedFile(useGitView(), file.path) !== null;
   return (
     <div className="toolbar file-bar" role="toolbar" aria-label="File">
       <code className="file-path" title={file.path}>
@@ -42,6 +46,16 @@ function FileBar({ file, view }: { file: FileDocument; view: FileView }) {
         <span className="file-problem" role="alert">
           {view.problem}
         </span>
+      )}
+      {changed && (
+        <button
+          className="icon-btn tool-text"
+          title="Show the changes against the last Git commit"
+          onClick={() => workspace.git.showDiff(file.path)}
+        >
+          <GitCompare />
+          Changes
+        </button>
       )}
       {view.conflict ? (
         <>

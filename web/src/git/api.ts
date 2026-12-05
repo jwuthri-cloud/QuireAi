@@ -7,7 +7,7 @@ async function answer<T>(response: Response, what: string): Promise<T> {
   return (await response.json()) as T;
 }
 
-async function call<T>(url: string, what: string, init?: RequestInit): Promise<T> {
+export async function call<T>(url: string, what: string, init?: RequestInit): Promise<T> {
   let response: Response;
   try {
     response = await fetch(url, init);
