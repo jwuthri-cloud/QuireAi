@@ -1,7 +1,7 @@
 [project]
 name = "quireai"
 version = "0.2.0"
-description = "A notebook where Claude is a cell."
+description = "An AI-native Jupyter notebook IDE: Claude, Codex or opencode edit and run cells, plus a debugger, Git, terminal, variables and rich outputs."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
