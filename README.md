@@ -1,9 +1,10 @@
 # Quire
 
-**A Jupyter notebook with Claude built in.** Quire is a local, single-user notebook that opens plain
-`.ipynb` files on real Jupyter kernels. Ask Claude in a cell or in the side panel: it reads your cells,
-outputs and live variables, then answers, edits cells and runs code, within the permission mode you
-choose.
+**An AI-native IDE for Jupyter notebooks.** Quire opens plain `.ipynb` files on real Jupyter kernels,
+locally. Claude, Codex or opencode read your cells, outputs and live variables, then edit cells and run
+code within the permission mode you choose, or try several approaches side by side. Around them is a full
+workbench: a step debugger, a variables explorer, Git with diffs, a terminal, rich outputs and widgets,
+find and replace, and export.
 
 **Website:** [jwuthri-cloud.github.io/QuireAi](https://jwuthri-cloud.github.io/QuireAi/)
 
