@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quire: a Jupyter notebook with Claude built in</title>
+<meta name="description" content="Quire is a local, single-user notebook that opens plain .ipynb files on real Jupyter kernels. Claude reads your cells, outputs and live variables, then answers, edits cells and runs code, within the permission mode you choose.">
+<link rel="canonical" href="https://jwuthri-cloud.github.io/QuireAi/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Quire">
+<meta property="og:title" content="Quire: a Jupyter notebook with Claude built in">
+<meta property="og:description" content="Plain .ipynb files on real Jupyter kernels. Claude reads your cells, outputs and live variables, edits cells and runs code. pip install quireai">
+<meta property="og:url" content="https://jwuthri-cloud.github.io/QuireAi/">
+<meta property="og:image" content="https://jwuthri-cloud.github.io/QuireAi/img/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Quire: Claude added a cell that plots growth against light, ran it and explained the result in the side panel">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Quire: a Jupyter notebook with Claude built in">
+<meta name="twitter:description" content="Plain .ipynb files on real Jupyter kernels. Claude reads your cells, outputs and live variables, edits cells and runs code.">
+<meta name="twitter:image" content="https://jwuthri-cloud.github.io/QuireAi/img/og.png">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Colours and type from web/src/styles/tokens.css: Paper (light) and Ink (dark). */
+:root {
+  --font-display: "Instrument Serif", "Iowan Old Style", Georgia, serif;
+  --font-ui: "Inter", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --bg: #f7f4ee; --bg-2: #f1ede5; --raise: #fdfbf7;
+  --line: rgba(60, 45, 20, 0.1); --line-2: rgba(60, 45, 20, 0.17);
+  --ink-1: #1d1b18; --ink-2: #514d46; --ink-3: #6b665d;
+  --accent: oklch(0.57 0.17 38); --accent-ink: oklch(0.5 0.16 38);
+  --accent-soft: oklch(0.57 0.17 38 / 0.09); --on-accent: #fff;
+  --shadow: 0 0 0 1px rgba(70, 52, 30, 0.1), 0 16px 40px -16px rgba(70, 50, 25, 0.28);
+  --focus: #2f6fd6;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #131210; --bg-2: #181715; --raise: #1f1d1a;
+    --line: rgba(255, 245, 225, 0.08); --line-2: rgba(255, 245, 225, 0.14);
+    --ink-1: #ece8e1; --ink-2: #b6b0a6; --ink-3: #958f85;
+    --accent: oklch(0.74 0.15 45); --accent-ink: oklch(0.8 0.13 50);
+    --accent-soft: oklch(0.74 0.15 45 / 0.12); --on-accent: #1a0f08;
+    --shadow: 0 0 0 1px rgba(255, 245, 225, 0.07), 0 18px 48px -16px rgba(0, 0, 0, 0.7);
+    --focus: #8fc3ff;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink-1); font: 16px/1.62 var(--font-ui); }
+img { max-width: 100%; height: auto; display: block; }
+a { color: var(--accent-ink); }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+code, pre { font-family: var(--font-mono); font-size: 0.875em; font-variant-ligatures: none; }
+code { background: var(--bg-2); border: 1px solid var(--line); border-radius: 5px; padding: 0.05em 0.35em; }
+.wrap { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
+h1, h2, h3 { text-wrap: balance; font-family: var(--font-display); font-weight: 400; line-height: 1.1; letter-spacing: -0.01em; }
+h2 { font-size: clamp(32px, 5vw, 44px); margin: 0 0 12px; }
+h3 { font-size: 26px; margin: 0 0 8px; }
+section { padding: 72px 0; border-top: 1px solid var(--line); }
+.lede { color: var(--ink-2); max-width: 62ch; margin: 0 0 32px; }
+
+nav { display: flex; align-items: center; justify-content: space-between; height: 60px; }
+.brand { font-family: var(--font-display); font-size: 28px; color: var(--ink-1); text-decoration: none; }
+nav ul { display: flex; gap: 20px; list-style: none; margin: 0; padding: 0; font-size: 14px; }
+nav ul a { color: var(--ink-2); text-decoration: none; }
+nav ul a:hover { color: var(--ink-1); }
+
+.hero { padding: 56px 0 72px; text-align: center; }
+.hero h1 { font-size: clamp(48px, 9vw, 88px); margin: 0 0 16px; }
+.hero h1 em { color: var(--accent); }
+.hero p { font-size: clamp(17px, 2.2vw, 20px); color: var(--ink-2); max-width: 46ch; margin: 0 auto 32px; }
+.install { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; background: var(--raise); box-shadow: var(--shadow); border-radius: 999px; padding: 6px 6px 6px 20px; font-family: var(--font-mono); font-size: 15px; }
+.install span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.install span::before { content: "$ "; color: var(--ink-3); }
+.copy { border: 0; border-radius: 999px; background: var(--bg-2); color: var(--ink-2); font: 500 13px var(--font-ui); padding: 8px 14px; cursor: pointer; flex: none; }
+.copy:hover { color: var(--ink-1); }
+.ctas { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin: 24px 0 48px; }
+.btn { display: inline-block; padding: 11px 20px; border-radius: 999px; font-weight: 500; font-size: 15px; text-decoration: none; border: 1px solid var(--line-2); color: var(--ink-1); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.shot { border-radius: 14px; box-shadow: var(--shadow); overflow: hidden; background: var(--raise); }
+.hero .shot { max-width: 1040px; margin: 0 auto; }
+
+.video { position: relative; aspect-ratio: 16 / 9; border-radius: 14px; overflow: hidden; box-shadow: var(--shadow); background: #000; }
+.video button { all: unset; cursor: pointer; position: absolute; inset: 0; }
+.video img { width: 100%; height: 100%; object-fit: cover; }
+.video button::after { content: ""; position: absolute; left: 50%; top: 50%; width: 76px; height: 76px; margin: -38px 0 0 -38px; border-radius: 50%; background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M8 5v14l11-7z' fill='white'/%3E%3C/svg%3E") 55% 50% / 34px no-repeat; box-shadow: 0 8px 30px rgba(0,0,0,.4); }
+.video iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.video-note { color: var(--ink-3); font-size: 14px; margin-top: 12px; }
+
+.points { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 24px 32px; margin: 0 0 56px; padding: 0; list-style: none; }
+.points b { display: block; font-weight: 600; }
+.points span { color: var(--ink-2); font-size: 15px; }
+.feature { display: grid; grid-template-columns: 1fr 1.5fr; gap: 40px; align-items: center; margin: 0 0 72px; }
+.feature:nth-of-type(even) { grid-template-columns: 1.5fr 1fr; }
+.feature:nth-of-type(even) > div { order: 2; }
+.feature p { color: var(--ink-2); margin: 0; }
+.feature figure { margin: 0; min-width: 0; }
+.kbd { font-family: var(--font-mono); font-size: 0.85em; }
+
+ol.steps { padding: 0; margin: 0; list-style: none; counter-reset: s; display: grid; gap: 28px; max-width: 760px; }
+ol.steps li { counter-increment: s; display: grid; grid-template-columns: 36px 1fr; gap: 0 14px; }
+ol.steps li::before { content: counter(s); width: 32px; height: 32px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-ink); font: 600 15px/32px var(--font-ui); text-align: center; grid-row: 1 / span 3; }
+ol.steps li > * { grid-column: 2; min-width: 0; }
+ol.steps p { margin: 4px 0 8px; color: var(--ink-2); }
+pre { margin: 0; background: var(--raise); box-shadow: var(--shadow); border-radius: 9px; padding: 14px 16px; overflow-x: auto; line-height: 1.6; }
+pre code { background: none; border: 0; padding: 0; font-size: 1em; }
+pre .c { color: var(--ink-3); }
+
+footer { border-top: 1px solid var(--line); padding: 32px 0 48px; color: var(--ink-3); font-size: 14px; }
+footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 24px; justify-content: space-between; }
+footer a { color: var(--ink-2); }
+footer ul { display: flex; flex-wrap: wrap; gap: 8px 20px; list-style: none; margin: 0; padding: 0; }
+
+@media (max-width: 760px) {
+  nav ul li.opt { display: none; }
+  section { padding: 56px 0; }
+  .feature, .feature:nth-of-type(even) { grid-template-columns: 1fr; gap: 20px; margin-bottom: 56px; }
+  .feature:nth-of-type(even) > div { order: 0; }
+  .install { font-size: 13px; padding-left: 14px; }
+}
+</style>
+</head>
+<body>
+<header class="wrap">
+  <nav aria-label="Main">
+    <a class="brand" href="./">Quire</a>
+    <ul>
+      <li class="opt"><a href="#tour">Tour</a></li>
+      <li class="opt"><a href="#features">Features</a></li>
+      <li><a href="#quickstart">Quickstart</a></li>
+      <li><a href="https://github.com/jwuthri-cloud/QuireAi">GitHub</a></li>
+    </ul>
+  </nav>
+</header>
+
+<main>
+  <div class="hero wrap">
+    <h1>A Jupyter notebook with <em>Claude</em> built in.</h1>
+    <p>Quire opens plain <code>.ipynb</code> files on real Jupyter kernels. Claude reads your cells, outputs and live variables, then answers, edits cells and runs code, within the permission mode you choose.</p>
+    <div class="install"><span id="cmd">pip install quireai</span><button class="copy" type="button" data-copy="pip install quireai">Copy</button></div>
+    <div class="ctas">
+      <a class="btn primary" href="https://github.com/jwuthri-cloud/QuireAi">View on GitHub</a>
+      <a class="btn" href="https://pypi.org/project/quireai/">PyPI</a>
+    </div>
+    <div class="shot"><img src="img/hero.png" width="1440" height="900" alt="Claude added a cell that plots growth against light for each species, ran it and explained the result in the side panel"></div>
+  </div>
+
+  <section id="tour">
+    <div class="wrap">
+      <h2>The tour</h2>
+      <p class="lede">Four minutes through Quire: cells, Claude in a cell and in the panel, arms, outputs, Git, variables and the debugger.</p>
+      <div class="video" id="video">
+        <button type="button" aria-label="Play the Quire tour video (3:54)" data-id="3oCNsXi3OiE">
+          <img src="img/tour-poster.png" alt="" loading="lazy">
+        </button>
+      </div>
+      <p class="video-note">Plays from youtube-nocookie.com. <a href="https://youtu.be/3oCNsXi3OiE">Watch on YouTube</a>.</p>
+    </div>
+  </section>
+
+  <section id="features">
+    <div class="wrap">
+      <h2>Your notebook, with an agent in it</h2>
+      <p class="lede">Local, single-user, and plain Jupyter underneath. Open any notebook you already have.</p>
+      <ul class="points">
+        <li><b>Jupyter-compatible</b><span>Real Jupyter kernels, plain <code>.ipynb</code> files.</span></li>
+        <li><b>You stay in control</b><span>Read, Ask or Auto mode. Every edit Claude makes can be kept or undone.</span></li>
+        <li><b>Inspectable context</b><span>Each answer shows exactly what was sent to Claude, by section, with token counts.</span></li>
+        <li><b>No API key</b><span>Claude runs through your local <code>claude</code> CLI and its login. Codex and opencode work the same way.</span></li>
+        <li><b>A full workbench</b><span>Tabs, files, Git, variables grid, debugger, terminal, export.</span></li>
+        <li><b>Local only</b><span>Serves on <code>127.0.0.1</code> behind a one-time login link.</span></li>
+      </ul>
+
+      <div class="feature">
+        <div><h3>Claude in a cell</h3><p>A question for Claude is a cell. Under it: exactly what was sent, each tool call, the answer, and the kernel effects. Every cell Claude adds or edits is marked until you <b>Keep</b> or <b>Undo</b> it. The side panel shares the same chat.</p></div>
+        <figure class="shot"><img src="img/claude-cell.png" loading="lazy" alt="A question for Claude in a cell: its tool calls, its answer, the kernel effects, and the cell it wrote and ran, waiting to be kept or undone"></figure>
+      </div>
+      <div class="feature">
+        <div><h3>Permission modes</h3><p><b>Read</b>: Claude reads cells, outputs and variables. <b>Ask</b>: it proposes edits and asks before it runs code. <b>Auto</b>: it edits and runs without asking, and every edit can still be undone.</p></div>
+        <figure class="shot"><img src="img/permission.png" loading="lazy" alt="Ask mode: Claude proposed cell 12 and waits for Allow or Deny before running it"></figure>
+      </div>
+      <div class="feature">
+        <div><h3>Arms: several approaches side by side</h3><p>"Try 3 approaches to flag the outliers." Each arm is a separate agent with its own cells and its own copy of the kernel's variables. Your notebook does not change until you keep one.</p></div>
+        <figure class="shot"><img src="img/arms.png" loading="lazy" alt="A block of three arms, z-score, IQR and MAD: the MAD arm's brief, its tool calls, its verdict and its cell"></figure>
+      </div>
+      <div class="feature">
+        <div><h3>Rich outputs</h3><p>DataFrames, matplotlib and seaborn, LaTeX, Markdown, sandboxed HTML, interactive Plotly figures and Mermaid diagrams.</p></div>
+        <figure class="shot"><img src="img/outputs.png" loading="lazy" alt="An interactive Plotly scatter of temperature and rain by city"></figure>
+      </div>
+      <div class="feature">
+        <div><h3>Widgets</h3><p>ipywidgets controls, <code>interact</code>, the Output widget, <code>tqdm.notebook</code> progress bars, and anywidget in a sandboxed frame.</p></div>
+        <figure class="shot"><img src="img/widgets.png" loading="lazy" alt="interact with a slider and a dropdown, and a tqdm progress bar"></figure>
+      </div>
+      <div class="feature">
+        <div><h3>Variables</h3><p>A DataFrame is a grid you can sort, filter and summarise, then copy the filter as pandas or polars code. The kernel does the work and never copies your frame.</p></div>
+        <figure class="shot"><img src="img/variables.png" loading="lazy" alt="The variables drawer: a DataFrame sorted by growth, filtered to light_hours ≥ 10, with the summary of the growth column"></figure>
+      </div>
+      <div class="feature">
+        <div><h3>Debugger</h3><p>Set a breakpoint beside a line, then <b>Debug cell</b>. The call stack, the frame's variables as a tree, and a box that evaluates an expression in that frame.</p></div>
+        <figure class="shot"><img src="img/debugger.png" loading="lazy" alt="Paused at a breakpoint in a loop: the call stack, the frame's locals, and an expression evaluated in the frame"></figure>
+      </div>
+      <div class="feature">
+        <div><h3>Git</h3><p>Stage, diff a notebook cell by cell, and commit. <b>✦</b> beside Commit has an agent write the message from what is staged; nothing is committed until you do it.</p></div>
+        <figure class="shot"><img src="img/git.png" loading="lazy" alt="The Git tab: a staged notebook and the commit message an agent wrote from the staged changes"></figure>
+      </div>
+      <div class="feature">
+        <div><h3>Notebook diffs</h3><p>A click on a changed notebook shows what changed since the last commit, cell by cell, and a changed cell can <b>Restore from HEAD</b>.</p></div>
+        <figure class="shot"><img src="img/git-diff.png" loading="lazy" alt="The changes in a notebook since the last commit: one text cell changed, one code cell added"></figure>
+      </div>
+      <div class="feature">
+        <div><h3>Tabs and files</h3><p>Each notebook opens in a tab with its own kernel, chats and panel. The file tree marks notebooks with a running kernel and files changed since the last commit.</p></div>
+        <figure class="shot"><img src="img/tabs-rich.png" loading="lazy" alt="Four notebooks in tabs, the files sidebar with a dot for each running kernel, and a dict laid out by rich"></figure>
+      </div>
+      <div class="feature">
+        <div><h3>Command palette and themes</h3><p><span class="kbd">Cmd+Shift+P</span> for every command. Paper and Ink, Quire's own, plus Monokai, Dracula, Nord, Solarized, One Dark and more.</p></div>
+        <figure class="shot"><img src="img/palette.png" loading="lazy" alt="The command palette filtered to themes"></figure>
+      </div>
+    </div>
+  </section>
+
+  <section id="quickstart">
+    <div class="wrap">
+      <h2>Quickstart</h2>
+      <p class="lede">You need Python 3.13 or newer and <a href="https://docs.claude.com/en/docs/claude-code">Claude Code</a> signed in. Quire has no API key and asks for none: if <code>claude</code> works in a terminal, Quire works.</p>
+      <ol class="steps">
+        <li><h3>Run it</h3><p>Without installing, with <a href="https://docs.astral.sh/uv/">uv</a>:</p>
+<pre><code>uvx --from quireai quire my-notebook.ipynb</code></pre></li>
+        <li><h3>Or install it</h3><p>The package is <code>quireai</code>; the command is <code>quire</code>. It serves the folder you name (default: the current one).</p>
+<pre><code>pip install quireai &amp;&amp; quire .</code></pre></li>
+        <li><h3>Open the link</h3><p>Quire prints a login link and opens it in your browser. Press <span class="kbd">c</span> to ask Claude in a cell, or <span class="kbd">Cmd+K</span> for the panel.</p>
+<pre><code><span class="c">Quire is serving .../examples</span>
+
+  http://127.0.0.1:8765/api/login?token=...</code></pre></li>
+      </ol>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>Quire · MIT License</span>
+    <ul>
+      <li><a href="https://github.com/jwuthri-cloud/QuireAi">GitHub</a></li>
+      <li><a href="https://pypi.org/project/quireai/">PyPI</a></li>
+      <li><a href="https://github.com/jwuthri-cloud/QuireAi#readme">Documentation</a></li>
+      <li><a href="https://github.com/jwuthri-cloud/QuireAi/blob/main/LICENSE">License</a></li>
+      <li><a href="https://youtu.be/3oCNsXi3OiE">Tour video</a></li>
+    </ul>
+  </div>
+</footer>
+
+<script>
+document.querySelector(".copy").addEventListener("click", function (e) {
+  var b = e.currentTarget;
+  navigator.clipboard.writeText(b.dataset.copy).then(function () {
+    b.textContent = "Copied";
+    setTimeout(function () { b.textContent = "Copy"; }, 1500);
+  });
+});
+// The YouTube frame loads only on click: no request to YouTube until then.
+document.querySelector("#video button").addEventListener("click", function (e) {
+  var f = document.createElement("iframe");
+  f.src = "https://www.youtube-nocookie.com/embed/" + e.currentTarget.dataset.id + "?autoplay=1&rel=0";
+  f.title = "Quire tour";
+  f.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen";
+  f.allowFullscreen = true;
+  e.currentTarget.replaceWith(f);
+});
+</script>
+</body>
+</html>
