@@ -5,6 +5,8 @@
 outputs and live variables, then answers, edits cells and runs code, within the permission mode you
 choose.
 
+**Website:** [jwuthri-cloud.github.io/QuireAi](https://jwuthri-cloud.github.io/QuireAi/)
+
 ![Claude added a cell that plots growth against light for each species, ran it and explained the result in the side panel](https://raw.githubusercontent.com/jwuthri-cloud/QuireAi/main/docs/img/hero.png)
 
 [![Watch the tour](https://raw.githubusercontent.com/jwuthri-cloud/QuireAi/main/docs/img/tour-poster.png)](https://youtu.be/3oCNsXi3OiE)
