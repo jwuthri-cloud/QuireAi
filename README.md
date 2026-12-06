@@ -7,9 +7,9 @@ choose.
 
 ![Claude added a cell that plots growth against light for each species, ran it and explained the result in the side panel](https://raw.githubusercontent.com/jwuthri-cloud/QuireAi/main/docs/img/hero.png)
 
-[![Watch the tour](https://raw.githubusercontent.com/jwuthri-cloud/QuireAi/main/docs/img/tour-poster.png)](https://github.com/jwuthri-cloud/QuireAi/blob/main/docs/video/quire-tour.mp4)
+[![Watch the tour](https://raw.githubusercontent.com/jwuthri-cloud/QuireAi/main/docs/img/tour-poster.png)](https://youtu.be/3oCNsXi3OiE)
 
-**▶ [Watch the tour](https://github.com/jwuthri-cloud/QuireAi/blob/main/docs/video/quire-tour.mp4)**
+**▶ [Watch the tour on YouTube](https://youtu.be/3oCNsXi3OiE)** · [download the MP4](https://github.com/jwuthri-cloud/QuireAi/blob/main/docs/video/quire-tour.mp4)
 
 | | |
 |---|---|
